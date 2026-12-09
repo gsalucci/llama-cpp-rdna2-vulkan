@@ -102,3 +102,14 @@ Problem: `.devops/nix/package.nix` defined `webui = stdenvNoCC.mkDerivation {...
 Proof of problem: run 20261209-021021-5052 log listed `webui-0.0.0.drv` + `llama-cpp-vulkan-0.0.0.drv`; `nix derivation show` on the llama-cpp drv showed env `"webui":"/nix/store/qich5pv...-webui-0.0.0"` and webui in inputDrvs.
 Fix: moved the `webui` derivation into the top-level `let` (outside mkDerivation); postPatch references `${webui}` only under `useWebUi`.
 Proof of fix: run 20261209-021357-2681 log: `this derivation will be built:` (singular) `llama-cpp-vulkan-0.0.0.drv` — no webui. Build result recorded when it ends.
+## E12 — 2026-12-09 — Medion — Qwen 4 graph op list exported
+Command (box llama-cpp-rdna2-vulkan-497764216, pod build): `./result/bin/test-export-graph-ops -m /cache/models/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf -c 512 -o harness/ops-raw/tests.txt`
+Output (decisive):
+```
+0.14.061.630 I pp: 148 unique ops, 5390 total nodes, 2186 skipped (view ops)
+0.14.064.409 I tg: 124 unique ops, 5390 total nodes, 2186 skipped (view ops)
+0.14.064.411 I 272 unique ops total
+0.00.290.571 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1179648 bytes) -- ignoring
+```
+Saved as harness/qwen4-ops.txt (272 test objects; 32 unique op codes). Op codes mapped via ggml.h enum: MUL_MAT(50), UNARY(28), MUL(28), MUL_MAT_ID(22), GET_ROWS(17), SCALE(13), RMS_NORM(13), ADD(13), CPY(11), FILL(8), ROPE(7), SET_ROWS(7), CONT(7), CONCAT(6), GLU(4), CLAMP(4), SUM_ROWS(4), SQRT(2), TOP_K_MASK(2), DSV4_HC_POST(2), DSV4_HC_PRE(2), LIGHTNING_INDEXER(2), GATED_DELTA_NET(2), SSM_CONV(2), FLASH_ATTN_EXT(2), DIV(2), TOP_K(2), ARGSORT(2), IM2COL(2), SOFT_MAX(2), REPEAT(2), DUP(2).
+Note: "unused tensor blk.40.nextn..." — the MTP layer is not part of the pp/tg graphs; if milestone 4 enables MTP, verify its ops are covered (they are matmul-family). Small context (512) per MISSION.md milestone 1.

@@ -1,0 +1,26 @@
+# Known-answer set (FROZEN after milestone 0 — changes need an EVIDENCE.md entry and must be stricter)
+
+id	category	kind	input	expected
+KA-01	arithmetic	text	What is 17 * 23? Answer with only the number.	391
+KA-02	arithmetic	text	What is 1000 - 378? Answer with only the number.	622
+KA-03	arithmetic	text	A batch job processes 256 tokens per second. How many tokens does it process in 90 seconds? Answer with only the number.	23040
+KA-04	arithmetic	text	What is the remainder when 1000000 is divided by 7? Answer with only the number.	1
+KA-05	arithmetic	text	What is the sum of the first 10 positive integers? Answer with only the number.	55
+KA-06	arithmetic	text	How many letters are in the word "mississippi"? Answer with only the number.	11
+KA-07	code	text	Reverse the string "llama.cpp" character by character. Answer with only the result.	ppc.amall
+KA-08	code	text	What does this C code print? int x = 5; x <<= 2; printf("%d", x); Answer with only the number.	20
+KA-09	code	text	In bash, what does `echo {1..5}` print? Answer with only the output.	1 2 3 4 5
+KA-10	buried-fact	longtext:harness/known-answers/long-01.txt	Read the document. What is the valve torque spec in Nm? Answer with only the number.	84
+KA-11	buried-fact	longtext:harness/known-answers/long-02.txt	Read the document. What is the reference constant mentioned in the calibration record? Answer with only the number.	4.7182
+KA-12	image	image:harness/known-answers/images/heron-7421.bmp	What text is shown in the image? Answer with only the text.	HERON 7421
+KA-13	image	image:harness/known-answers/images/otter-3094.bmp	What text is shown in the image? Answer with only the text.	OTTER 3094
+KA-14	arithmetic	text	What is 15% of 240? Answer with only the number.	36
+
+# Notes
+- Images are generated at run time by `node harness/gen-known-answers.ts` (deterministic BMP: 640x200,
+  white bg + black "HERON 7421"; black bg + white "OTTER 3094"). BMP chosen because stb_image reads it and
+  generation needs no dependencies; verify stb_image BMP support in the pinned source before milestone 4.
+- Long prompts: fact buried at ~50% depth of ~240 filler lines. Verify token count at rehearsal.
+- Expected answers matched case-insensitively after trimming; numeric answers may carry surrounding text
+  only if the number appears exactly (rehearsal gate normalizes and records the raw answer in evidence).
+- Temperature 0 for every known-answer run.

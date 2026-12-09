@@ -156,3 +156,5 @@ AGENTS.local.md
 # mission additions
 .synapse/
 rdna2/gate-runs/
+harness/store/
+harness/ops-raw/

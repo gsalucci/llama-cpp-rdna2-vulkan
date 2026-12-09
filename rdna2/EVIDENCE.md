@@ -84,3 +84,21 @@ Build facts re-checked: package.nix:252 `GGML_NATIVE false`; `useRocm ? config.r
 - Build: `medion --pod build --recreate --image nixos/nix --detach sh -c 'nix build .#vulkan && nix copy --to file:///job/vulkan-store ...'` -> run 20261209-020532-bee4. Log shows substituting from cache.nixos.org (allowed source).
 - First attempt at the build (run 20261209-020436-983c) failed: `nix: not found` (new pod defaulted to debian:stable-slim); recreated with --image nixos/nix. First download attempt (run 20261209-015933-757c) failed: `curl: command not found` on debian image; box recreated with nixos/nix which has curl+nix.
 (Exit codes recorded when the runs end.)
+
+## E9 — 2026-12-09 — Medion — model download complete and verified
+Run 20261209-020202-c556 (box llama-cpp-rdna2-vulkan-497764216) ended EXIT 0 after 404 s. Decisive lines:
+```
+VERIFIED: mmproj-Qwen4-35B-A3B-BF16.gguf sha256=93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a size=902822048
+ALL FILES VERIFIED
+```
+All three files in /cache/models: IQ3_XXS-00001-of-00002 (sha 6c9edd5e...), IQ3_XXS-00002-of-00002 = ngram Q8_0 (sha 537fac73...), mmproj BF16 (sha 93d26db1...). Hashes equal the x570 copies (E6).
+
+## E10 — 2026-12-09 — RX 6600 specs verified against AMD product page
+Source: https://www.amd.com/en/products/graphics/desktops/radeon/6000-series/amd-radeon-rx-6600.html (via web search, cross-checked with TechPowerUp).
+Confirmed: 28 CUs (1792 SP), Navi 23 / gfx1032, RDNA 2; 8 GB GDDR6, 128-bit, up to 224 GB/s (14 Gbps); 32 MB Infinity Cache; PCIe 4.0 x8. Matches MISSION.md section 2. (No cooperative-matrix / integer-dot-product claim from AMD page — those come from RDNA2 ISA docs; re-verify when milestone 2/6 needs them.)
+
+## E11 — 2026-12-09 — fork fix: webui no longer forced into the build graph
+Problem: `.devops/nix/package.nix` defined `webui = stdenvNoCC.mkDerivation {...}` INSIDE the mkDerivation attrset; nixpkgs passes unknown attrset attributes through into the derivation environment, so webui became a build input even with useWebUi=false (its npm deps fetch from registry.npmjs.org — outside the mission allowlist).
+Proof of problem: run 20261209-021021-5052 log listed `webui-0.0.0.drv` + `llama-cpp-vulkan-0.0.0.drv`; `nix derivation show` on the llama-cpp drv showed env `"webui":"/nix/store/qich5pv...-webui-0.0.0"` and webui in inputDrvs.
+Fix: moved the `webui` derivation into the top-level `let` (outside mkDerivation); postPatch references `${webui}` only under `useWebUi`.
+Proof of fix: run 20261209-021357-2681 log: `this derivation will be built:` (singular) `llama-cpp-vulkan-0.0.0.drv` — no webui. Build result recorded when it ends.

@@ -2,7 +2,7 @@
 
 Update after every step. Keep under 150 lines. Read MISSION.md, this file, last 40 lines of EVIDENCE.md first, every session.
 
-## Current milestone: 1 (correctness without any card) — IN PROGRESS
+## Current milestone: 1 (correctness without any card) — COMPLETE 2026-12-09 (correctness gate PASS on lavapipe, commit 77629dc). Next: milestone 2 (RDNA 2 compile gate).
 
 Milestone 0 COMPLETE 2026-12-09 (E1-E5): repo on branch `rdna2` at tag `b13083` (contains qwen4 `74e7f446`), mission files at root, harness stubs, known-answer set (14 prompts + 2 images), thresholds file; gate run-all.sh fails at no-ROCm with clear message (E5).
 
@@ -20,9 +20,8 @@ Milestone 0 COMPLETE 2026-12-09 (E1-E5): repo on branch `rdna2` at tag `b13083` 
 - Closure rebuilt: /nix/store/6xz9f4a4mzlmg1ji3s5k8rigyrpdl9s2-llama-cpp-vulkan-0.0.0 (harness/store/ gitignored; closure-path.txt + paths.tar local, extracted into rdna2-gate).
 
 ## Next
-1. Milestone 1 gate (correctness) PASSED on lavapipe — commit M1 progress (deterministic test seeding + MUL_MAT per-tensor-RNG decoupling fix + correctness.sh gate + EVIDENCE E13-E15 + this state + harness/fetch-model.sh).
-2. Milestone 2 (RDNA 2 compile gate): drm-shim Mesa build on Medion, navi21 profile (harness/navi21-profile.json), pipeline stats (harness/rdna2-pipelines.tsv). Note milestone 1's caveat: lavapipe subgroup size differs from RDNA 2.
-3. (Later gates, not milestone 1: rehearsal gate runs the real IQ3_XXS on a Medion box / RTX 2080 against harness/known-answers.)
+1. Milestone 2 (RDNA 2 compile gate): drm-shim Mesa build on Medion, navi21 profile (harness/navi21-profile.json), pipeline stats (harness/rdna2-pipelines.tsv). Note milestone 1's caveat: lavapipe subgroup size differs from RDNA 2.
+2. (Later gates, not milestone 1: rehearsal gate runs the real IQ3_XXS on a Medion box / RTX 2080 against harness/known-answers.)
 
 ## Open problems / TODO
 - Verify RX 6600 specs from AMD specification page, record source (before milestone 3/6).

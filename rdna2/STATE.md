@@ -43,7 +43,7 @@ Milestone 0 COMPLETE 2026-12-09 (E1-E5): repo on branch `rdna2` at tag `b13083` 
 2. Milestone 5 (baseline): every gate on unmodified pinned upstream with the plan's flags; measure compute buffers and PLE resident pages; commit baseline tag.
 
 ## Open problems / TODO
-- Verify RX 6600 specs from AMD specification page, record source (before milestone 3/6).
+- Verify RX 6600 specs and record the source: AMD's product URLs return 404 from x570 for every pattern tried (5, 2026-12-09); TechPowerUp sits behind a bot check; no standalone Wikipedia article; the Wayback Machine rate-limits (429). Specs stay as recorded at MISSION.md:142 (28 compute units, 8 GB GDDR6 on a 128-bit bus, 224 GB/s, 32 MB Infinity Cache); the card budget is fixed at 7.0 of 8 GB regardless and the milestone 3 plan carries 2.0 GiB of headroom. Retry from another network or before milestone 6.
 - Divergence threshold: set at milestone 4 self-consistency measurement, freeze with evidence. Until set, gates using it fail.
 - Do NOT copy model to Medion from x570; download from HF into /cache (in progress), verify SHA-256 (script does).
 - Shallow fetch (depth 200) — deepen before history-dependent work.

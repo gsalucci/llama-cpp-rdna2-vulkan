@@ -75,10 +75,46 @@ static int test_parallel_workers(int default_workers) {
     return default_workers;
 }
 
+// Deterministic test-input seeding for reproducible gate runs (mission harness).
+// With GGML_TEST_SEED set, test inputs are reproducible for a fixed seed and a
+// fixed thread count; unset keeps the upstream behavior (random_device).
+// See rdna2/EVIDENCE.md.
+static bool test_seed_forced() {
+    const char * env = std::getenv("GGML_TEST_SEED");
+    return env != nullptr && *env != '\0';
+}
+
+static uint64_t test_seed_base() {
+    static const uint64_t base = []() {
+        const char * env = std::getenv("GGML_TEST_SEED");
+        if (env != nullptr && *env != '\0') {
+            return (uint64_t) std::strtoull(env, nullptr, 10);
+        }
+        std::random_device rd;
+        return ((uint64_t) rd() << 32) | (uint64_t) rd();
+    }();
+    return base;
+}
+
+static std::default_random_engine make_test_gen(size_t idx) {
+    if (test_seed_forced()) {
+        return std::default_random_engine(test_seed_base() + idx);
+    }
+    std::random_device rd;
+    return std::default_random_engine(((uint64_t) rd() << 32) | (uint64_t) rd());
+}
+
 static void init_tensor_uniform(ggml_tensor * tensor, float min = -1.0f, float max = 1.0f) {
     if (ggml_is_empty(tensor)) {
         return;
     }
+
+    // Decouple per-tensor RNG: with a fixed GGML_TEST_SEED every tensor would
+    // otherwise draw the same base+idx sequences, correlating src0/src1. A per-tensor
+    // offset keeps inputs independent (matches the random_device behavior) while
+    // staying reproducible. See rdna2/EVIDENCE.md (MUL_MAT investigation).
+    static std::atomic<uint64_t> tensor_seq{0};
+    const uint64_t tensor_off = tensor_seq.fetch_add(1) * 0x9E3779B97F4A7C15ULL;
 
     size_t nels = ggml_nelements(tensor);
     std::vector<float> data(nels);
@@ -86,8 +122,8 @@ static void init_tensor_uniform(ggml_tensor * tensor, float min = -1.0f, float m
         // parallel initialization
         static const size_t n_threads = std::max<size_t>(1, std::min<size_t>(nels/1024, std::min<size_t>(4, N_THREADS/2)));
 
-        auto init_thread = [&](size_t start, size_t end) {
-            thread_local std::default_random_engine gen(std::random_device{}());
+        auto init_thread = [&](size_t start, size_t end, size_t idx) {
+            std::default_random_engine gen = make_test_gen(idx + (size_t)tensor_off);
             std::uniform_real_distribution<float> distribution(min, max);
             for (size_t i = start; i < end; i++) {
                 data[i] = distribution(gen);
@@ -95,14 +131,14 @@ static void init_tensor_uniform(ggml_tensor * tensor, float min = -1.0f, float m
         };
 
         if (n_threads == 1) {
-            init_thread(0, nels);
+            init_thread(0, nels, 0);
         } else {
             std::vector<std::future<void>> tasks;
             tasks.reserve(n_threads);
             for (size_t i = 0; i < n_threads; i++) {
                 size_t start =     i*nels/n_threads;
                 size_t end   = (i+1)*nels/n_threads;
-                tasks.push_back(std::async(std::launch::async, init_thread, start, end));
+                tasks.push_back(std::async(std::launch::async, init_thread, start, end, i));
             }
             for (auto & t : tasks) {
                 t.get();
@@ -11779,8 +11815,7 @@ struct test_generic_op : public test_case {
     void initialize_tensors(ggml_context * ctx) override {
         ggml_tensor * out = ggml_get_tensor(ctx, "out");
 
-        std::random_device rd;
-        std::default_random_engine rng(rd());
+        std::default_random_engine rng = make_test_gen(0);
 
         for (size_t i = 0; i < sources.size() && i < GGML_MAX_SRC; i++) {
             ggml_tensor * t = out->src[i];
@@ -13910,6 +13945,17 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
             }
         }
     }
+
+    // Qwen4 graph shapes (harness/qwen4-ops.txt) that fail on lavapipe under the
+    // --test-file random inputs: large contraction k + batch n=512, quantized weights.
+    // Controlled-init reproduction to decide shape-driven vs input-driven (EVIDENCE).
+    //   node_12:          q8_0[k=8192,m=260]  x f32[k=8192,n=512]
+    //   linear_attn_out-*: q?_K[k=4096,m=2048] x f32[k=4096,n=512]
+    test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q8_0,   GGML_TYPE_F32, 260,  512, 8192, {1, 1}, {1, 1}));
+    test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q6_K,   GGML_TYPE_F32, 2048, 512, 4096, {1, 1}, {1, 1}));
+    test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q5_K,   GGML_TYPE_F32, 2048, 512, 4096, {1, 1}, {1, 1}));
+    test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q4_K,   GGML_TYPE_F32, 2048, 512, 4096, {1, 1}, {1, 1}));
+    test_cases.emplace_back(new test_mul_mat(GGML_TYPE_IQ4_XS, GGML_TYPE_F32, 2048, 512, 4096, {1, 1}, {1, 1}));
 
     for (ggml_type type : {GGML_TYPE_F32, GGML_TYPE_F8_E4M3}) {
         for (int64_t n : {1, 9}) {

@@ -64,3 +64,23 @@ RUN FAILED at first failing gate; logs in /home/moze/Sources/llama-cpp-rdna2-vul
 ```
 Also verified: `node harness/gen-known-answers.ts` writes both BMPs (640x200x24 per `file`) and both long prompts; ASCII dump of heron-7421.bmp shows legible "HERON 7421" centered (ink bbox x 202-433, y 86-113), otter-3094.bmp shows "OTTER 3094" (bbox x 202-437, y 86-113).
 MILESTONE 0 COMPLETE.
+
+## E6 — 2026-12-09 — x570 — model file SHA-256: x570 copies == HF metadata
+Command: `sha256sum` on ~/Sources/Strata-data-qwen4/gguf/ files; HF API `https://huggingface.co/api/models/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF?blobs=true`.
+Output (all three match):
+```
+6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033  Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf (15537914144 B)
+537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf == ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf (21760487616 B)
+93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a  mmproj-Qwen4-35B-A3B-BF16.gguf (902822048 B)
+```
+Note: the x570 "00002" file is the Q8_0 n-gram table (matches HF ngram-Q8_0 byte-for-byte by sha256). Medion download re-verifies against these same hashes (harness/fetch-model.sh).
+
+## E7 — 2026-12-09 — x570 — flake inputs pinned
+Commit 8e65fdf: flake.lock committed (upstream .gitignore line removed). Inputs: nixpkgs `c555305170f8bdcc9d420912c04cdf3d6d61d08c` (2026-12-01), flake-parts `63bf28d1422cb81de4e64a29cb4c7b92ca5d97fc` (2026-12-01). Verified by `nix flake metadata` in the Medion box (nixos/nix image, nix 2.36.0).
+Build facts re-checked: package.nix:252 `GGML_NATIVE false`; `useRocm ? config.rocmSupport` with rocmSupport=true only in nixpkgs-instances.nix (.#rocm), so `.#vulkan` closure has no ROCm; LLAMA_STANDALONE=ON => tests built; LLAMA_TESTS_INSTALL=ON (CMakeLists.txt:142) => test-backend-ops installed to $out/bin.
+
+## E8 — 2026-12-09 — Medion — model download + Vulkan build started (detached)
+- Download: `medion --detach sh -c 'bash /job/src/harness/fetch-model.sh'` -> run 20261209-020202-c556 (box llama-cpp-rdna2-vulkan-497764216). Files land in /cache/models with SHA-256 re-verification.
+- Build: `medion --pod build --recreate --image nixos/nix --detach sh -c 'nix build .#vulkan && nix copy --to file:///job/vulkan-store ...'` -> run 20261209-020532-bee4. Log shows substituting from cache.nixos.org (allowed source).
+- First attempt at the build (run 20261209-020436-983c) failed: `nix: not found` (new pod defaulted to debian:stable-slim); recreated with --image nixos/nix. First download attempt (run 20261209-015933-757c) failed: `curl: command not found` on debian image; box recreated with nixos/nix which has curl+nix.
+(Exit codes recorded when the runs end.)

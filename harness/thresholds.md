@@ -6,7 +6,7 @@
 | context length | 131072 tokens | MISSION.md requirements |
 | speed target | 25 tokens/s generation, PROJECTED on RX 6600 | MISSION.md requirements |
 | card memory budget | 7.0 GiB of 8 GB | MISSION.md milestone 3 (desktop+driver take the rest; reasoning recorded in rdna2/memplan.md) |
-| process system memory budget | 24 GiB | MISSION.md rehearsal (Medion cap, stricter than target's 32 GB) |
+| process system memory budget | 18.6 GiB (20 GB decimal) | owner directive 2026-12-09, tightening MISSION.md's 24 GiB (stricter-only; MISSION.md:157/:292 keep 24 GiB, noted in EVIDENCE.md) |
 | prompt length for speed projection | 4096 tokens (report also 131072) | MISSION.md speed projection gate |
 | known-answer set | harness/known-answers/prompts.tsv (14 prompts, 2 images) | frozen at milestone 0 |
 

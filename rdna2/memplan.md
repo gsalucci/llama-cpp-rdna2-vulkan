@@ -58,12 +58,24 @@ llama-cli -m Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --mmproj mmproj-B
   Card caches = keys + values + indexer (3.13 GiB) + recurrent state
   (63.1 MiB): at -ngl 42 every layer is on the card, and -cmoe moves only
   expert tensors, never caches.
-- System: 13.75 GiB upper bound of the 24.00 GiB budget — FITS.
+- System: 13.75 GiB upper bound of the 18.63 GiB budget — FITS.
 
 Card budget reasoning (MISSION.md:210): the RX 6600 has 8 GB; the desktop and the driver
 take the rest, leaving 7.0 GiB usable. The plan additionally reserves headroom for the
 compute buffers measured in milestone 5 and for RADV's overhead, which milestone 4 measures
 against the NVIDIA driver's.
+
+## Speculative decoding addendum (shipping configuration)
+
+The shipping configuration carries --spec-type draft-mtp (owner directive 2026-12-09): the
+model's own MTP head is the drafter, no separate draft model. The MTP draft context
+replicates the target's context size and shares the model weights
+(common/speculative.cpp:3251, common/common.cpp:1265), adding the MTP block's attention
+and indexer cache: one attention layer's share, 2,560 bytes per token
+(KV 2,048 + indexer 512 at f16), times the context,
+about 0.31 GiB of card memory, plus compute buffers. This is a formula;
+milestone 4 measures it on the MTP-on run. The plan's system bound excludes the MTP block's
+routed experts, which the MTP-on run's system footprint includes; milestone 4 records both.
 
 ## PLE (n-gram) table residency
 
@@ -76,6 +88,7 @@ This is an estimate, labeled as such; milestone 5 measures the real resident pag
 
 - Compute buffers (measured in milestone 5 from the "compute buffer size" log lines).
 - The q8_0 cache option: allowed only once the divergence threshold is set at milestone 4.
-- Speculative decoding memory: the MTP draft context adds its own attention and indexer cache
-  for the MTP block; milestone 4 rehearses it separately.
+- Speculative decoding ships with the model's own MTP head (owner directive 2026-12-09); the
+  addendum above gives its cache formula, and milestone 4 measures the real card and system
+  footprint and records the draft acceptance rate.
 - Speed: every RX 6600 number stays a projection until milestone 6.

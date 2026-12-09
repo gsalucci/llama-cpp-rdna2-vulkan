@@ -528,7 +528,11 @@ function buildReport(dir: string): Report {
     const nCtx = 131072;
     const F16 = 1;
     const cardBudget = 7.0 * GiB;
-    const systemBudget = 24 * GiB;
+    // Owner target 2026-12-09: at most 20 GB of system memory, tightened from the
+    // mission's 24 GiB. Read as decimal gigabytes (20 GB = 18.6 GiB), the stricter
+    // of the two readings, so the bound never exceeds the owner's cap under either
+    // interpretation (thresholds.md:1 permits stricter-only changes).
+    const systemBudget = 20e9;
 
     // Offload search: largest -ngl that fits the card budget, with all expert
     // tensors on CPU (-cmoe) and, for comparison, with experts following layers.
@@ -643,6 +647,25 @@ function markdown(r: Report): string {
     lines.push("compute buffers measured in milestone 5 and for RADV's overhead, which milestone 4 measures");
     lines.push("against the NVIDIA driver's.");
     lines.push("");
+    // MTP addendum: the shipping configuration carries --spec-type draft-mtp (owner
+    // directive 2026-12-09). Computed from the model shape so a later regeneration
+    // keeps it; milestone 4 measures the real number on the MTP-on run.
+    const mtpKv = rowBytes(1, p.headK * p.headKv) + rowBytes(1, p.headV * p.headKv);
+    const mtpIdx = rowBytes(1, p.indexerHeadSize * p.kpoolRow);
+    const mtpPerToken = mtpKv + mtpIdx;
+    const mtpCache = mtpPerToken * r.nCtx;
+    lines.push("## Speculative decoding addendum (shipping configuration)");
+    lines.push("");
+    lines.push("The shipping configuration carries --spec-type draft-mtp (owner directive 2026-12-09): the");
+    lines.push("model's own MTP head is the drafter, no separate draft model. The MTP draft context");
+    lines.push("replicates the target's context size and shares the model weights");
+    lines.push("(common/speculative.cpp:3251, common/common.cpp:1265), adding the MTP block's attention");
+    lines.push(`and indexer cache: one attention layer's share, ${mtpPerToken.toLocaleString("en-US")} bytes per token`);
+    lines.push(`(KV ${mtpKv.toLocaleString("en-US")} + indexer ${mtpIdx.toLocaleString("en-US")} at f16), times the context,`);
+    lines.push(`about ${(mtpCache / GiB).toFixed(2)} GiB of card memory, plus compute buffers. This is a formula;`);
+    lines.push("milestone 4 measures it on the MTP-on run. The plan's system bound excludes the MTP block's");
+    lines.push("routed experts, which the MTP-on run's system footprint includes; milestone 4 records both.");
+    lines.push("");
     lines.push("## PLE (n-gram) table residency");
     lines.push("");
     lines.push(`${r.pleRows.toLocaleString("en-US")} rows x ${r.pleRowBytes} bytes = ${fmt(r.pleRows * r.pleRowBytes)} mmap'd in system memory.`);
@@ -654,8 +677,9 @@ function markdown(r: Report): string {
     lines.push("");
     lines.push("- Compute buffers (measured in milestone 5 from the \"compute buffer size\" log lines).");
     lines.push("- The q8_0 cache option: allowed only once the divergence threshold is set at milestone 4.");
-    lines.push("- Speculative decoding memory: the MTP draft context adds its own attention and indexer cache");
-    lines.push("  for the MTP block; milestone 4 rehearses it separately.");
+    lines.push("- Speculative decoding ships with the model's own MTP head (owner directive 2026-12-09); the");
+    lines.push("  addendum above gives its cache formula, and milestone 4 measures the real card and system");
+    lines.push("  footprint and records the draft acceptance rate.");
     lines.push("- Speed: every RX 6600 number stays a projection until milestone 6.");
     return lines.join("\n") + "\n";
 }

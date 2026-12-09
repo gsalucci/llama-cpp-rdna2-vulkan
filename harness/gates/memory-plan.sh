@@ -9,7 +9,8 @@
 #     f16, 2.10 GB with q8_0 keys and values), checked against the real header;
 #   - the plan for the chosen build (IQ3_XXS), 131,072 tokens of context, the
 #     vision projector in system memory (--no-mmproj-offload) and the chosen
-#     offload split fits: card memory <= 7.0 GiB, process system memory <= 24 GiB.
+#     offload split fits: card memory <= 7.0 GiB, process system memory <= 18.6 GiB
+#     (owner target 2026-12-09: 20 GB decimal, tightened from the mission's 24 GiB).
 # Writes the plan document to rdna2/memplan.md.
 #
 # Compute buffers are not part of this gate: MISSION.md:200-201 takes them from
@@ -61,5 +62,5 @@ if [ "$fail" -ne 0 ]; then
   echo "memory plan gate: FAIL" >&2
   exit 1
 fi
-echo "memory plan gate: PASS — self-test matches the MISSION.md estimate; plan fits card 7.0 GiB and system 24 GiB; document at rdna2/memplan.md"
+echo "memory plan gate: PASS — self-test matches the MISSION.md estimate; plan fits card 7.0 GiB and system 18.6 GiB (owner target 20 GB decimal); document at rdna2/memplan.md"
 exit 0

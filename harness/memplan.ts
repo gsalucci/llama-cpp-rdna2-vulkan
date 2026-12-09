@@ -631,6 +631,11 @@ function markdown(r: Report): string {
     lines.push("(Memory-relevant flags only; the rehearsal in milestone 4 fixes the run flags.)");
     lines.push("");
     lines.push(`- Card: ${fmt(r.chosen.cardTotal)} (weights ${fmt(r.chosen.cardWeights)} + caches ${fmt(r.chosen.cardCache)}) of the ${fmt(r.cardBudget)} budget — ${r.fitsCard ? "FITS" : "OVER"}.`);
+    if (r.chosen.nGpuLayers >= p.blockCount + 1) {
+        lines.push(`  Card caches = keys + values + indexer (${fmt(r.chosenPlan.perTokenCacheBytes * r.nCtx)}) + recurrent state`);
+        lines.push(`  (${fmt(rsTotal(p))}): at -ngl ${r.chosen.nGpuLayers} every layer is on the card, and -cmoe moves only`);
+        lines.push("  expert tensors, never caches.");
+    }
     lines.push(`- System: ${fmt(r.chosen.systemTotalUpperBound)} upper bound of the ${fmt(r.systemBudget)} budget — ${r.fitsSystem ? "FITS" : "OVER"}.`);
     lines.push("");
     lines.push("Card budget reasoning (MISSION.md:210): the RX 6600 has 8 GB; the desktop and the driver");

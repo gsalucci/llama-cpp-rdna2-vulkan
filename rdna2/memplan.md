@@ -55,6 +55,9 @@ llama-cli -m Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --mmproj mmproj-B
 (Memory-relevant flags only; the rehearsal in milestone 4 fixes the run flags.)
 
 - Card: 5.00 GiB (weights 1.81 GiB + caches 3.19 GiB) of the 7.00 GiB budget — FITS.
+  Card caches = keys + values + indexer (3.13 GiB) + recurrent state
+  (63.1 MiB): at -ngl 42 every layer is on the card, and -cmoe moves only
+  expert tensors, never caches.
 - System: 13.75 GiB upper bound of the 24.00 GiB budget — FITS.
 
 Card budget reasoning (MISSION.md:210): the RX 6600 has 8 GB; the desktop and the driver

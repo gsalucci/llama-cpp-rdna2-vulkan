@@ -1,0 +1,9 @@
+# Pipelines allowed to spill registers to memory, for the RDNA 2 compile gate.
+# One line per pipeline: <pipeline name><TAB><reason>.
+# A pipeline not listed here that spills fails the gate (MISSION.md section 3).
+# Filled from measured data in rdna2-pipelines.tsv; an empty file means no
+# pipeline may spill.
+
+# Measured under drm-shim navi21 (Mesa 26.3.1), rdna2/gate-runs/rdna2-perf.log and
+# rdna2/gate-runs/rdna2-compile.log (identical stats), parsed into rdna2-pipelines.tsv:
+soft_max_f32	RADV register-allocates 98 spilled scalar registers for the unrolled row-reduction shader while reporting Scratch size 0 and LDS size 0, so no scratch memory is actually allocated; the spill is a compiler register-allocation artifact of the soft_max shader on gfx1030, not memory use. Impact is limited to the soft_max operation; re-measure on real hardware in a later milestone before accepting.

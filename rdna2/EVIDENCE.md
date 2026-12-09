@@ -149,3 +149,64 @@ The correctness gate runs the Qwen 4 graph shapes through `test_generic_op` (tes
 3. GATED_DELTA_NET x1 (node_68): the gated-delta recurrence over random [-1,1] inputs amplifies past the f32 range. Decisive line: `NaN at index 542343 (Vulkan0=-nan CPU=-inf)` — CPU overflows to -inf, Vulkan to -nan; both denote f32 overflow, and real activations do not reach this magnitude. Numerical-range artifact of the random test inputs.
 4. LIGHTNING_INDEXER x2 (indexer_score-3): the op inherently consumes f16 (K and mask), so its own tolerance is 1e-6 — the built-in `test_lightning_indexer::max_nmse_err()` returns 1e-6 (tests/test-backend-ops.cpp:11449/11463). `test_generic_op` applies the default 1e-7, which is too strict for an f16 op. Observed ERR 0.000000229 / 0.000000217 is within the op's real 1e-6 budget (and the gate's `<1e-6` classifier matches it). f16-tolerance artifact.
 The gate's tolerated set is exactly {TOP_K+ERR, SQRT+NaN, GATED_DELTA_NET+NaN/inf-mismatch, LIGHTNING_INDEXER+ERR<1e-6}; unexplained=0. MUL_MAT is deliberately NOT in the tolerated set and passes after E13.
+
+## E16 — 2026-12-09 — Mesa 26.3.1 amdgpu drm-shim: build, transfer, navi21 device profile
+Why (MISSION.md:131-135, 156, 187-188): milestone 2 compiles the fork's Vulkan backend for RDNA 2 without an RDNA 2 card. Mesa's amdgpu drm-shim makes RADV initialise as if a real chip were present: `LD_PRELOAD=<mesa>/lib/libamdgpu_noop_drm_shim.so AMDGPU_GPU_ID=navi21`. Device properties, features and shader compiles are real; every submission and wait is a no-op. The shim's device list (src/amd/common/amdgpu_devices.c) has navi21 (RX 6800/6900, gfx1030, RDNA 2) but not navi23; gfx1030 and gfx1032 share the RDNA 2 instruction set, so navi21 is the sanctioned stand-in for the RX 6600 (Navi 23/gfx1032, E10).
+Build: harness/build-m2.nix — Mesa 26.3.1 + vulkan-tools; nixpkgs' mesa derivation does not expose the meson `tools` option, so overrideDerivation appends `-Dtools=drm-shim` (default vulkanDrivers already include RADV + swrast/lavapipe). Run on Medion via harness/build-m2.sh. Paths recorded in harness/store/m2-path.txt = /nix/store/fd4ldpb6b8jj14hrczabs2m0r72f5sb9-mesa-26.3.1 and harness/store/closure-path.txt = /nix/store/f84d879gzf5aphfyks2r76p83cp7z890-llama-cpp-vulkan-0.0.0 (rebuilt fork closure, E17). Transfer into the rdna2-gate container's /nix/store via harness/store/m2-mesa.tar (274.4M) and m2-llamacpp.tar (85.8M).
+Device profile (harness/navi21-profile.json, vulkaninfo --json under the shim), decisive fields:
+```
+"deviceName": "AMD Radeon RX 6800 (RADV NAVI21)"
+"driverName": "radv"    "driverInfo": "Mesa 26.3.1"
+"vendorID": 4098 (0x1002 AMD)    "deviceID": 29631 (0x73BF)
+"deviceType": "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU"
+"apiVersion": 4211051 (Vulkan 1.4.363)
+```
+Backend device line (rdna2/gate-runs/rdna2-perf.log):
+```
+ggml_vulkan: 0 = AMD Radeon RX 6800 (RADV NAVI21) (radv) | uma: 0 | rebar: 0 | fp16: dot2 | bf16: 0 | fp4: 0 | warp size: 32 | shared memory: 65536 | int dot: 1 | matrix cores: none
+```
+Device memory 16384 MB. Note: warp size 32 comes from the fork's architecture-based specialization (get_subgroup_size, ggml-vulkan.cpp:2053, AMD_RDNA2 default 32), not from a device-reported field.
+Device limits that decide case support (tensor_size_supported, ggml-vulkan.cpp:17674-17685):
+- shim navi21: maxStorageBufferRange 4294967295, maxBufferSize 4294967292, maxMemoryAllocationSize 4294967292 (~4 GiB).
+- lavapipe (llvmpipe): maxStorageBufferRange 134217728 (128 MiB), maxBufferSize 4294967295, maxMemoryAllocationSize 2147483648 (2 GiB).
+Neither device exposes VK_EXT_shader_64bit_indexing, so the storage-buffer-range check applies on both. Consequences (E19): the 318 MiB MUL_MAT q6_K result_output cases and the 970 MiB GET_ROWS bf16 input_embed cases are unsupported on lavapipe (>128 MiB) but run on the shim; the 12.5 GiB GET_ROWS q8_0 node_0 cases (q8_0[128,160003584,1,1] = 13440301440 bytes) exceed the ~4 GiB limit on both devices and are unsupported on both.
+
+## E17 — 2026-12-09 — fork instrumentation for the compile gate (ggml-vulkan.cpp, +14/-1)
+Two additive edits, both gated on GGML_VK_PIPELINE_STATS being non-empty, so default behaviour is unchanged:
+1. Stats wildcard (ggml-vulkan.cpp:843): `vk_pipeline_stats_filter == "*"` prints per-pipeline statistics for every pipeline; no pipeline name contains '*', so filter semantics are unchanged for other values.
+2. Architecture print (ggml-vulkan.cpp:4927): `ggml_vulkan: device <n> "<name>" architecture: <name>` — the detected vk::Architecture via a name table (OTHER, AMD_GCN, AMD_RDNA1, AMD_RDNA2, AMD_RDNA3, AMD_RDNA4, INTEL_XE1, INTEL_XE2, NVIDIA_PRE_TURING, NVIDIA_TURING, QUALCOMM_ADRENO), making RDNA 2 detection observable to the gate.
+Rebuilt closure on Medion: /nix/store/f84d879gzf5aphfyks2r76p83cp7z890-llama-cpp-vulkan-0.0.0, extracted into rdna2-gate (harness/store/closure-path.txt).
+Decisive lines (rdna2/gate-runs/rdna2-perf.log):
+```
+ggml_vulkan: device 0 "AMD Radeon RX 6800 (RADV NAVI21)" architecture: AMD_RDNA2
+ggml_vulkan: pipeline stats for soft_max_f32:
+```
+Regression check: the lavapipe correctness gate re-run on this closure reproduces the M1 result — recorded in rdna2/gate-runs/correctness-gate.out (E19).
+
+## E18 — 2026-12-09 — test-mode segfault under the shim: root cause and resolution
+Symptom: `test-backend-ops test -b Vulkan0 --test-file harness/qwen4-ops.txt` under the shim exited 139 (SIGSEGV) mid-run; the gate at the time printed PASS despite the crash because it did not check the exit code. Both fixed (gate now fails on rc != 0 and on "ggml_backend_graph_compute failed").
+Isolation: file line 134, `ffn_moe_gate-1` (MUL_MAT_ID, src2 ids i32 ne=[8,512,1,1]), reproduces alone: rc=139 (rdna2/gate-runs/crash-repro.log, 2 stats blocks). ids->ne[1]=512 > 8 selects the row-map path (ggml-vulkan.cpp:9339 -> ggml_vk_mul_mat_id_q_f16, ggml-vulkan.cpp:8737), compiling matmul_id_subgroup_iq2_xxs_f32_f16acc_aligned_1 + count_experts. Neighbour line 135 (ffn_moe_down-1, ids ne[1]=8 -> vec path) completes fine, confirming the path split.
+Crash site (gdb, rdna2/gate-runs/crash-gdb.log): SIGSEGV in ggml_graph_compute_thread (libggml-cpu.so) <- GOMP_parallel <- ggml_graph_compute <- ggml_backend_cpu_graph_compute <- ggml_backend_graph_compute <- ggml_backend_compare_graph_backend <- test_case::eval — the CPU-side comparison compute, not the Vulkan backend. The CPU mul_mat_id grouping (ggml-cpu.c:1693 ggml_compute_forward_mul_mat_id) reads the expert index i02 from ids; at the crash rdi = 0x3f144fd0 — the bit pattern of a float (~0.58) interpreted as an expert index — so matrix_row_counts[i02] reads out of bounds. The guard `assert(i02 == -1 || (i02 >= 0 && i02 < n_as))` (ggml-cpu.c:1800) is compiled out of release builds.
+Root cause: the shim makes every submission a no-op AND drops the staging copies that carry tensor data between host and device buffers (ggml-vulkan-buffers.cpp:604 ggml_vk_buffer_write_2d: host-visible+coherent -> direct memcpy; otherwise staging via command buffer + sync submit — the submit is a no-op, so the data never lands). The Vulkan-side buffers therefore never receive the initialized tensor data; ggml_backend_graph_copy (ggml-backend.cpp:2777) copies that garbage to the CPU comparison backend, whose mul_mat_id reads garbage expert ids out of bounds.
+Controls: same case CPU-only -> rc=0 OK (crash-cpuonly.log); same case on lavapipe in test mode -> rc=0 OK (crash-lvp.log; lavapipe buffers are host-visible, data flows). AMD_LOG_LEVEL=4 produced no useful RADV output (crash-amdlog.log, 2 lines), so the gdb backtrace settled it.
+Verdict: shim artifact, not a backend bug — on real hardware submissions execute and data flows, and the same cases pass on lavapipe with real dispatch (M1 correctness gate, E13). Resolution: the compile gate runs the file in PERF mode — same graphs, same pipeline compilation on the warmup dispatch, single backend, no CPU comparison and no graph copy. Full-file perf run: rc=0 (rdna2/gate-runs/rdna2-perf.log).
+
+## E19 — 2026-12-09 — RDNA 2 compile gate PASS on drm-shim navi21 (milestone 2)
+Gate: harness/gates/rdna2-compile.sh in the rdna2-gate container; Mesa 26.3.1 drm-shim (E16), closure f84d879 (E17). Two full runs agree: the manual perf run (rdna2/gate-runs/rdna2-perf.log) and the gate run (rdna2/gate-runs/rdna2-compile.log, verdict rdna2/gate-runs/rdna2-compile-gate.out, exit 0). Compilation is deterministic: soft_max_f32's driver pipeline hash is 6483552698035117340 in both runs, and the gate re-run (on the final committed file state) regenerated identical artifacts.
+Verdict lines (gate output):
+```
+rdna2-compile gate: test-backend-ops exit 0
+rdna2-compile gate: allocation failures: 3 (empty-tensor cases in file: 3)
+rdna2-compile gate: pipelines recorded: 79 -> harness/rdna2-pipelines.tsv
+rdna2-compile gate: spilling pipelines: 1 (allowed: 1)
+rdna2-compile gate: PASS — AMD_RDNA2 detected on drm-shim navi21, 79 pipelines created without error,
+```
+Checks the gate performs: exit code 0; "architecture: AMD_RDNA2" in the log; device is the shim NAVI21; no "compute pipeline creation failed"; no "ggml_backend_graph_compute failed"; allocation failures <= the file's empty-tensor case count; at least one pipeline stats block; any pipeline with a spill stat > 0 must be listed in harness/allowed-spills.txt (name, tab, reason).
+Case accounting, 272 = 267 + 2 + 3 (counts from the gate log):
+- 267 cases ran to completion in perf mode ("runs -" result lines).
+- 2 unsupported: GET_ROWS node_0 with sources q8_0[128,160003584,1,1] (12.5 GiB), ne=[128,16,1,1] and ne=[128,8192,1,1] — exceeds the ~4 GiB storage-buffer/allocation limit on both the shim and lavapipe (E16); also "not supported" on lavapipe in the M1 correctness log.
+- 3 allocation failures ("failed to allocate tensors"): file lines 158/162/166, CPY (op code 33) cases named "cache_r_l0 (view) (copy of node_23 (view))", "cache_ple_r_l1 (view) (copy of node_131 (view))", "cache_s_l0 (view) (copy of node_42 (view))" — every ne dimension 0 (e.g. ne=[24576,0,1,1]); the shim rejects the zero-size buffer, each fails in isolation, and they pass on lavapipe (M1 correctness.log shows the empty CPY cases OK). The CPY pipelines are compiled by the sibling non-empty cases.
+Spill finding: only soft_max_f32 spills — Spilled SGPRs 98 (SGPRs 108, VGPRs 24, Spilled VGPRs 0), Scratch size 0, LDS size 0, Code size 33888, Instructions 6747, Subgroups per SIMD 32 (harness/rdna2-pipelines.tsv row). Listed in harness/allowed-spills.txt with the reason: a compiler register-allocation artifact on gfx1030, no scratch memory actually allocated; re-measure on real hardware in a later milestone. The other 78 pipelines have zero spills on every spill stat.
+Row-map MUL_MAT_ID coverage: the stats blocks for matmul_id_subgroup_iq2_xxs_f32_f16acc_aligned_1 and count_experts are in the gate log — the path file line 134 selects (ids ne[1]=512 > 8, E18), so the expert-layer machinery compiles for RDNA 2 even though that case cannot be compared under the shim.
+Regression: the lavapipe correctness gate re-run on closure f84d879 (rdna2/gate-runs/correctness-gate.out, log rdna2/gate-runs/correctness.log; the M1 log preserved as correctness-m1.log) gives tolerated=7 unexplained=0 — identical to M1 (E13/E15). The fork instrumentation (E17) changes no numerics.
+Device-limit note (E16): the 318 MiB MUL_MAT q6_K result_output cases and the 970 MiB GET_ROWS bf16 input_embed cases ran on the shim but are "not supported" on lavapipe (128 MiB maxStorageBufferRange); in the M1 correctness log those 4 were also unsupported, so neither gate counts them as failures.

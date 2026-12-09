@@ -840,8 +840,10 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
 
         auto statistics = device->device.getPipelineExecutableStatisticsKHR(executableInfo);
 
+        // "*" prints stats for every pipeline; no pipeline name contains '*'.
         bool print_stats = !vk_pipeline_stats_filter.empty() &&
-                           pipeline->name.find(vk_pipeline_stats_filter) != std::string::npos;
+                           (vk_pipeline_stats_filter == "*" ||
+                            pipeline->name.find(vk_pipeline_stats_filter) != std::string::npos);
         if (print_stats) {
             std::cerr << "ggml_vulkan: pipeline stats for " << pipeline->name << ":" << std::endl;
         }
@@ -4921,6 +4923,17 @@ vk_device ggml_vk_get_device(size_t idx) {
         const std::vector<vk::ExtensionProperties> ext_props = device->physical_device.enumerateDeviceExtensionProperties();
 
         device->architecture = get_device_architecture(device->physical_device);
+
+        if (!vk_pipeline_stats_filter.empty()) {
+            // RDNA 2 compile gate instrumentation: make the detected architecture observable.
+            static const char * const arch_names[] = {
+                "OTHER", "AMD_GCN", "AMD_RDNA1", "AMD_RDNA2", "AMD_RDNA3", "AMD_RDNA4",
+                "INTEL_XE1", "INTEL_XE2", "NVIDIA_PRE_TURING", "NVIDIA_TURING", "QUALCOMM_ADRENO",
+            };
+            const vk::PhysicalDeviceProperties props = device->physical_device.getProperties();
+            std::cerr << "ggml_vulkan: device " << dev_num << " \"" << props.deviceName.data()
+                      << "\" architecture: " << arch_names[device->architecture] << std::endl;
+        }
 
         const char* GGML_VK_PREFER_HOST_MEMORY = getenv("GGML_VK_PREFER_HOST_MEMORY");
         device->prefer_host_memory = GGML_VK_PREFER_HOST_MEMORY != nullptr;

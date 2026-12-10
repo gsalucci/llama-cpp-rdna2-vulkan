@@ -89,6 +89,40 @@ function matches(expected: string, answer: string): boolean {
     return ans.toLowerCase() === exp.toLowerCase();
 }
 
+// Self-test: the matching rules, frozen at prompts.tsv:24-25, exercised on synthetic cases.
+// Includes the two run-4 regressions: a numeric answer wrapped in markdown (**1**) must match,
+// and a text answer carrying trailing commentary (the KA-12 "Text appears in the image." case)
+// must NOT match. Run: node harness/match-answers.ts --self-test
+if (process.argv[2] === "--self-test") {
+    const cases: [string, string, boolean][] = [
+        ["391", "391", true],                 // numeric, exact
+        ["1", "**1**", true],                 // numeric may carry surrounding text (run-4 KA-04)
+        ["391", "3910", false],               // ... but bounded: 391 is not 3910
+        ["391", "1391", false],               // ... and not preceded by a digit
+        ["4.7182", "4.7182", true],           // decimal, exact
+        ["4.7182", "14.7182", false],         // decimal bounded (run-4 KA-11 shape)
+        ["HERON 7421", "HERON 7421", true],   // text, exact
+        ["HERON 7421", "heron 7421", true],   // text, case-insensitive
+        ["HERON 7421", "HERON 7421\n\nText appears in the image.", false], // run-4 KA-12 regression
+        ["OTTER 3094", "OTTER 309", false],   // text, truncated
+        ["1 2 3 4 5", "1 2 3 4 5", true],     // text with spaces, exact
+    ];
+    let ok = true;
+    for (const [exp, ans, want] of cases) {
+        const got = matches(exp, ans);
+        if (got !== want) {
+            ok = false;
+            console.error(`self-test FAIL: matches(${JSON.stringify(exp)}, ${JSON.stringify(ans)}) = ${got}, want ${want}`);
+        }
+    }
+    if (!ok) {
+        console.error("match-answers self-test: FAIL");
+        process.exit(1);
+    }
+    console.log("match-answers self-test: PASS — every matching rule holds");
+    process.exit(0);
+}
+
 const prompts = loadPrompts(PROMPTS);
 const answers = loadAnswers(ANSWERS);
 

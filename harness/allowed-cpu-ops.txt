@@ -1,0 +1,15 @@
+# Operations allowed to run on the processor for the rehearsal gate's split check (milestone 4, check 7).
+# One line per allowed pattern: <node-name pattern><TAB><reason>. A processor-side node matching no
+# pattern here fails the gate; a shared expert (*_shexp) on the processor is always a real failure.
+# Derived from the phase-3 MTP-on scheduler-debug output (GGML_SCHED_DEBUG=2, -lv 5) on Medion,
+# box run 20261210-010721-6b90 (harness/split-probe.sh -> m4-artifacts/split-probe.log). Frozen shipping
+# config: -ngl 42 -cmoe --no-mmproj-offload --spec-type draft-mtp. Re-derived only with an EVIDENCE entry.
+
+ffn_moe_(up|down|gate|gate_up|swiglu)	Routed-expert feed-forward compute (MUL_MAT_ID, SWIGLU). --cpu-moe places the routed experts on the processor (common/arg.cpp:2747); the experts total 11.7 GiB and do not fit the 7.0 GiB card, so they stay on the system by design (E20).
+blk\.[0-9]+\.ffn_(up|down|gate|gate_up)_exps	Routed-expert weight tensors, forced to the processor by the --cpu-moe override regex (common/common.h:1296).
+model\.input_embed|mtp_tok_embd|token_embd|per_layer_token_embd|inp_pos_emb	Token-embedding row lookups. The input embedding layer is always on the processor (llama-model.cpp:1963-1965); the MTP token embedding is the MTP block input. Processor by design (E20).
+ngram|ple|inp_(k_i|k_idxs|v_i|v_idxs|mixed|tokens|pos|raw|s|shexp|normed)	N-gram / positional-embedding table lookups. The PLE table stays mmap'd and is gathered row-by-row on the processor (qwen4exp.cpp:1376-1383); processor by design (E20).
+patch_bias|norm_b|v\.patch_embd|IM2COL|UPSCALE	Vision projector / patch-embedding ops. --no-mmproj-offload keeps the projector on the processor by design (the image prompts are read with the projector on the CPU).
+norm_w|ln1|layer_out|ffn_out|ffn_inp|ffn_inp_normed|attn_out|Vcur|Qcur_rope|Kcur_rope	Per-block attention, rope, norm and layer-output ops the graph scheduler places on the processor alongside the routed experts; the heavy matmuls stay on the card (measured: 91099 card node lines vs 4481 processor node lines).
+ffn_up|ffn_up_b|ffn_gelu|ffn_down	Dense (non-expert) feed-forward of the blocks the scheduler leaves on the processor; distinct from the routed-expert ffn_moe_* ops above.
+node_[0-9]+	Generic intermediate tensors (unnamed graph nodes) the scheduler places on the processor with their producing ops.

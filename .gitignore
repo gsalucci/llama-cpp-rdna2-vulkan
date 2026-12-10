@@ -160,3 +160,6 @@ harness/store/
 harness/ops-raw/
 m4-artifacts/
 speed-artifacts/
+ple-artifacts/
+dispatch-artifacts/
+hypothesis-artifacts/

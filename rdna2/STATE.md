@@ -2,7 +2,7 @@
 
 Update after every step. Keep under 150 lines. Read MISSION.md, this file, last 40 lines of EVIDENCE.md first, every session.
 
-## Current milestone: 4 (rehearsal gate) — COMPLETE 2026-12-10 (gate PASS run 6, card delta 6368 MiB, all nine checks, E26). Next: milestone 5 (baseline on unmodified pinned upstream).
+## Current milestone: 5 (baseline) — COMPLETE 2026-12-10 (tag baseline-b13083; Medion prompt 183.48 tok/s, generation 5.53 tok/s with MTP on, E30). Next: milestone 6 (optimization loop; dispatches-per-token is the main speed lever).
 
 Milestone 0 COMPLETE 2026-12-09 (E1-E5): repo on branch `rdna2` at tag `b13083` (contains qwen4 `74e7f446`), mission files at root, harness stubs, known-answer set (14 prompts + 2 images), thresholds file; gate run-all.sh fails at no-ROCm with clear message (E5).
 
@@ -44,11 +44,15 @@ Milestone 0 COMPLETE 2026-12-09 (E1-E5): repo on branch `rdna2` at tag `b13083` 
 - Gate fixes (E28/E29): check 8 by sha256sum (box lacks diff/cmp/awk/sed); body.log checked non-empty not existing; anon.peak read from the per-sample debug file (run 5's plain 0 was a lost write) + gate fails on empty/zero anon; matcher self-test runs inside the gate before check 3.
 - Deliverables: harness/gates/rehearsal.sh (exit 0 on pass), harness/rehearsal-body.sh, harness/match-answers.ts, harness/allowed-cpu-ops.txt, harness/threshold-runs.sh, harness/split-probe.sh, harness/reference-text.txt (42,513 B, hash E22); threshold frozen 5.0e-4 in harness/thresholds.md.
 
+## Milestone 5 state (2026-12-10)
+- Baseline committed and tagged `baseline-b13083` (fork at 759750e; the fork's backend changes above upstream b13083 are non-behavioral — ggml-vulkan.cpp instrumentation and test determinism only — so the fork's inference equals upstream; E30). Every gate green on this commit: no-ROCm, lavapipe correctness (tolerated=7 unexplained=0), RDNA 2 compile (79 pipelines, harness/rdna2-pipelines.tsv), memory plan, rehearsal (E26).
+- Medion speeds (RTX 2080, Medion numbers, NOT RX 6600; harness/speed-baseline.sh, shipping config = plan flags + --spec-type draft-mtp, 4122-token prompt, temperature 0, seed 1234): prompt 183.48 tok/s (22465.51 ms), generation 5.53 tok/s (128 tokens, 22980.01 ms). MTP acceptance 0.62121 (82/132), mean length 2.82. A 3289-token sizing run cross-checks: 175.75 / 5.21 tok/s, acceptance 0.69106.
+- Generation bottleneck (milestone 6's lever): -cmoe puts experts on the processor, so generation is bound by system memory bandwidth and many small dispatches per token, not card bandwidth (RTX 2080 has 448 GB/s vs RX 6600's 224 GB/s yet is slower). Run 6's plain ~5.0 vs MTP ~5.6 tok/s → MTP is a modest net gain, ships on.
+
 ## Next
-1. Milestone 5 (baseline, MISSION.md:225-229): every gate on unmodified pinned upstream with the plan's flags; measure compute buffers and PLE resident pages; record rdna2-pipelines.tsv and Medion speeds as Medion numbers (never RX 6600 numbers); commit the baseline as a tag `baseline-<upstream tag>`. No optimization loop before the baseline is committed.
-2. Milestone 6 (optimization loop, MISSION.md:250-262): one hypothesis per commit; dispatches-per-token is the main speed lever; build harness/project.ts (node, no dependencies, self-test) projecting >= 25 tok/s on the RX 6600 (card efficiency 0.70, DDR4-3200 51.2 GB/s); cost per dispatch from a cited source, never lower than Medion-measured; every RX 6600 speed number says "projected".
-3. Milestone 7 (flake): packages.default useVulkan=true useRocm=false GGML_NATIVE=false; wrapped binaries with VK_DRIVER_FILES at the flake's radeon_icd; apps.default with the plan flags; apps.doctor; hermetic checks (no-ROCm, correctness, RDNA2 compile).
-4. Milestone 8: rdna2/REPORT.md.
+1. Milestone 6 (optimization loop, MISSION.md:231-263): dispatches-per-token is the main speed lever (GGML_VK_PERF_LOGGER); build harness/project.ts (node, no dependencies, self-test) projecting >= 25 tok/s on the RX 6600 (card efficiency 0.70, DDR4-3200 51.2 GB/s); cost per dispatch from a cited source, never lower than Medion-measured; one hypothesis per commit, all gates green, measured effect or revert; every RX 6600 speed number says "projected".
+2. Milestone 7 (flake): packages.default useVulkan=true useRocm=false GGML_NATIVE=false; wrapped binaries with VK_DRIVER_FILES at the flake's radeon_icd; apps.default with the plan flags; apps.doctor; hermetic checks (no-ROCm, correctness, RDNA2 compile).
+3. Milestone 8: rdna2/REPORT.md.
 
 ## Open problems / TODO
 - RESOLVED 2026-12-09: RX 6600 specs verified against TechPowerUp (https://www.techpowerup.com/gpu-specs/radeon-rx-6600.c3696, read with the Camoufox browser; E21). AMD's own pages stay unreachable from this network. All MISSION.md:142 figures confirmed: 28 compute units, 8 GB GDDR6 128-bit, 224.0 GB/s, 32 MB Infinity Cache, PCIe 4.0 x8. Instruction-set claims rest on the RDNA 2 ISA and device queries (E16/E17), not the page.

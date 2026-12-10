@@ -671,7 +671,10 @@ function markdown(r: Report): string {
     lines.push(`${r.pleRows.toLocaleString("en-US")} rows x ${r.pleRowBytes} bytes = ${fmt(r.pleRows * r.pleRowBytes)} mmap'd in system memory.`);
     lines.push(`Resident estimate: ${fmt(r.chosen.pleResidentEstimate)} — the upper bound of distinct rows the`);
     lines.push(`context touches (${r.nCtx.toLocaleString("en-US")} tokens x ${(p.pleNgram - 1) * p.pleHeadsPerNgram} gathers).`);
-    lines.push("This is an estimate, labeled as such; milestone 5 measures the real resident pages.");
+    lines.push("This is an estimate, labeled as such. Measured in milestone 5 (harness/ple-residency.sh,");
+    lines.push("Medion, shipping configuration): 496 MiB resident (file-backed, reclaimable), above this");
+    lines.push("estimate because the kernel loads whole 4 KiB pages with read-ahead, not just 136 B rows");
+    lines.push("(rdna2/EVIDENCE.md E30). Still far inside the system budget.");
     lines.push("");
     lines.push("## What is not in this plan");
     lines.push("");

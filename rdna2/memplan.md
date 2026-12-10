@@ -82,7 +82,10 @@ routed experts, which the MTP-on run's system footprint includes; milestone 4 re
 160,003,584 rows x 136 bytes = 20.27 GiB mmap'd in system memory.
 Resident estimate: 272.0 MiB — the upper bound of distinct rows the
 context touches (131,072 tokens x 16 gathers).
-This is an estimate, labeled as such; milestone 5 measures the real resident pages.
+This is an estimate, labeled as such. Measured in milestone 5 (harness/ple-residency.sh,
+Medion, shipping configuration): 496 MiB resident (file-backed, reclaimable), above this
+estimate because the kernel loads whole 4 KiB pages with read-ahead, not just 136 B rows
+(rdna2/EVIDENCE.md E30). Still far inside the system budget.
 
 ## What is not in this plan
 

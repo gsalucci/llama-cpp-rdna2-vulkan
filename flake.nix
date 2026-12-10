@@ -80,6 +80,7 @@
           .devops/nix/apps.nix
           .devops/nix/devshells.nix
           .devops/nix/jetson-support.nix
+          .devops/nix/rdna2.nix
         ];
 
         # An overlay can be used to have a more granular control over llama-cpp's
@@ -148,37 +149,40 @@
 
             # We don't use the overlay here so as to avoid making too many instances of nixpkgs,
             # cf. https://zimbatm.com/notes/1000-instances-of-nixpkgs
+            #
+            # `packages.default` (the Vulkan build wrapped to the flake's Mesa RADV),
+            # `packages.vulkan` (the unwrapped Vulkan build) and `checks` (the hermetic
+            # no-ROCm, correctness and RDNA 2 compile gates plus the doctor) come from
+            # .devops/nix/rdna2.nix (milestone 7). They are not set here so flake-parts
+            # merges distinct keys and never merges two derivations under one name. The
+            # MPI and SYCL variants stay on the raw package, not the wrapped default.
             packages =
               {
-                default = config.legacyPackages.llamaPackages.llama-cpp;
-                vulkan = config.packages.default.override { useVulkan = true; };
-                windows = config.legacyPackages.llamaPackagesWindows.llama-cpp;
+                # useWebUi = false: the web UI's npm deps come from registry.npmjs.org,
+                # outside the mission's download allowlist (same reason as the Vulkan
+                # package, .devops/nix/rdna2.nix), and nodejs is refused on the
+                # x86_64-windows host platform, which broke `nix flake check` evaluation
+                # of this package (rdna2/EVIDENCE.md E34).
+                windows = config.legacyPackages.llamaPackagesWindows.llama-cpp.override {
+                  useWebUi = false;
+                };
                 python-scripts = config.legacyPackages.llamaPackages.python-scripts;
               }
               // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
                 cuda = config.legacyPackages.llamaPackagesCuda.llama-cpp;
 
-                mpi-cpu = config.packages.default.override { useMpi = true; };
-                mpi-cuda = config.packages.default.override { useMpi = true; };
+                mpi-cpu = config.legacyPackages.llamaPackages.llama-cpp.override { useMpi = true; };
+                mpi-cuda = config.legacyPackages.llamaPackages.llama-cpp.override { useMpi = true; };
               }
               // lib.optionalAttrs (system == "x86_64-linux") {
                 rocm = config.legacyPackages.llamaPackagesRocm.llama-cpp;
 
-                sycl = config.packages.default.override {
-                  useSycl = true;
-                  syclToolkit = pkgs.intel-oneapi-toolkit;
-                };
+                # sycl removed (rdna2/EVIDENCE.md E34): it needs intel-oneapi-toolkit,
+                # which is unfree (intel-eula, issl, asl20) and refused by this flake's
+                # nixpkgs instance, and whose sources come from Intel's download servers,
+                # outside the mission's download allowlist (MISSION.md:61-62). Upstream's
+                # own sycl CI (.github/workflows/build-sycl.yml) does not use the flake.
               };
-
-            # Packages exposed in `.#checks` will be built by the CI and by
-            # `nix flake check`.
-            #
-            # We could test all outputs e.g. as `checks = confg.packages`.
-            #
-            # TODO: Build more once https://github.com/ggml-org/llama.cpp/issues/6346 has been addressed
-            checks = {
-              inherit (config.packages) default vulkan;
-            };
           };
       };
 }

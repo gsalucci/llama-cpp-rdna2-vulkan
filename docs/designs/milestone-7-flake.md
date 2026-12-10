@@ -30,8 +30,17 @@ change behaviour for everyone. Instead a new module `.devops/nix/rdna2.nix` (imp
   `harness/build-m2.nix`), which produces `lib/libamdgpu_noop_drm_shim.so`.
 - `wrappedVulkan` = a derivation over the Vulkan `llama-cpp` package that wraps each `bin/*` executable.
 
+The Vulkan build carries `useWebUi = false`: the web UI's npm deps come from registry.npmjs.org, outside the
+mission's download allowlist (MISSION.md:61-62), the same reason `harness/build-vulkan.nix` already uses it, and
+the mechanism proven in commit 312650b (E11): with `useWebUi = false` the webui derivation is never forced
+(`package.nix` references it only under `useWebUi`), so nodejs never enters the build graph.
+
 `packages.default` is set to `wrappedVulkan` applied to the Vulkan build. `packages.vulkan` is kept as the
-unwrapped Vulkan build so `.override { useVulkan = true }` still has a raw target.
+unwrapped Vulkan build so `.override { useVulkan = true }` still has a raw target. The module owns
+`packages.default`, `packages.vulkan`, `checks`, `apps.default` and `apps.doctor`; `flake.nix` no longer sets
+those keys, so flake-parts merges distinct keys and never has to merge two derivations under one name (the
+jetson-support precedent). The MPI and SYCL variants stay on the raw package, not the wrapped default, so
+wrapping does not corrupt them.
 
 ### D2. How the binaries are wrapped
 
@@ -88,19 +97,43 @@ The plan flags are machine-independent except the three model paths. The app is 
 `--spec-type draft-mtp` ships because the evidence says so (E30: MTP is a modest net gain, 1.12x; the model
 ships its own MTP head, no separate draft model).
 
+The shipping flags are the memory-approved plan (rdna2/memplan.md, milestone 3), not a speed-optimized choice:
+the 25 tokens-per-second target is not reachable within the 7 GiB card budget with these flags (E32, E33,
+rdna2/BLOCKED.md). The app reports the plan's flags and the finding stands; the offload split and budget choice
+is the owner's.
+
 ### D5. apps.doctor — pre-flight check, runs under the shim too
 
 A bash script in the flake that uses `vulkaninfo` (from `vulkan-tools`) against the flake's RADV ICD:
 
-- Under the shim it is invoked with `LD_PRELOAD=<shim> AMDGPU_GPU_ID=navi21`; on the target it runs with the
-  plain RADV ICD. The doctor detects the shim by the presence of `AMDGPU_GPU_ID`/`LD_PRELOAD` in its env and
-  only adds the shim when told to (the flake check passes it explicitly), so the same script works in both.
+- The doctor does not detect the shim. The caller passes the shim explicitly: under the drm-shim it is invoked
+  with `LD_PRELOAD=<shim> AMDGPU_GPU_ID=navi21`; on the target it runs with the plain RADV ICD and no preload.
+  The same script works in both because the shim is entirely in the caller's environment.
 - Checks, and prints each: Vulkan device present; `driverName` contains `radv`; `vendorID` is AMD (4098); the
-  device is a RDNA 2 navi chip (deviceName matches `NAVI2`); card total memory and system RAM total, compared
-  against the plan's budgets (card >= 7.0 GiB, system >= 18.6 GiB) with a clear pass/fail per line.
-- Exits 0 when the device is RDNA 2 through RADV and memory is sufficient. Under the drm-shim the device is
-  navi21 (RDNA 2, 16 GiB) and the box has enough RAM, so the doctor exits 0 inside `nix flake check` — it is a
-  smoke test there, and a real gate on the target.
+  device is a RDNA 2 navi chip (deviceName matches `NAVI2`). System RAM total from `/proc/meminfo` is
+  hard-checked against the plan's 18.6 GiB budget when readable, and reported best-effort when not (a build
+  sandbox may not expose it). Card memory is reported best-effort: the pinned `vulkaninfo` does not expose
+  memory-heap sizes, so the model load (rehearsal / flake gate) is the authoritative card-memory check against
+  the 7.0 GiB budget.
+- Exits 0 when the device is RDNA 2 through RADV and system memory is sufficient. Under the drm-shim the device
+  is navi21 (RDNA 2, 16 GiB) and the box has enough RAM, so the doctor exits 0 inside `nix flake check` — it is
+  a smoke test there, and a real gate on the target.
+
+### D6. The two upstream packages that broke `nix flake check` (resolved, E34)
+
+`nix flake check` evaluates every package output, and two upstream packages fail evaluation on x86_64-linux
+with the locked nixpkgs — both predating the mission (verified at the design-doc commit and at tag
+baseline-b13083):
+
+- **windows**: the default `useWebUi ? true` forces the webui derivation, whose nodejs is refused on the
+  x86_64-windows host platform. Fixed with `.override { useWebUi = false; }` — the same allowlist reason as the
+  Vulkan package and the mechanism proven in commit 312650b (E11).
+- **sycl**: needs `intel-oneapi-toolkit`, which is unfree (intel-eula, issl, asl20) and refused by this flake's
+  nixpkgs instance; even with unfree allowed its sources come from Intel's download servers, outside the
+  mission's allowlist, and upstream's own sycl CI does not use the flake. Removed from the package set rather
+ than enabled: allowing unfree software is a policy decision the owner has not made, and the package cannot be
+  built under the mission's constraints anyway. The flake keeps every package that can be built from the
+  allowlist.
 
 ## Open risks
 
@@ -108,8 +141,9 @@ A bash script in the flake that uses `vulkaninfo` (from `vulkan-tools`) against 
   test-backend-ops twice. Cold this is slow; on Medion the closure is already extracted. Acceptable: the
   mission requires hermetic checks.
 - **rpath assumption.** The wrapper relies on `LD_LIBRARY_PATH` rather than rpath for the loader; if the
-  binaries already carry a correct rpath the prefix is harmless. Verified on Medion by running the wrapped
-  server.
+  binaries already carry a correct rpath the prefix is harmless. NOT yet verified: the wrapped server has not
+  been run on Medion (the milestone-7 build was still running when this was written); the flake gate's
+  `nix build .#default` + wrapper inspection is the verification.
 - **RDNA 2 detection is a name heuristic** (`NAVI2` in the vulkaninfo device name). The authoritative check is
   the fork's own `architecture: AMD_RDNA2`, which the compile gate already does; the doctor's check is a
   pre-flight signal, not proof.
@@ -122,7 +156,8 @@ A bash script in the flake that uses `vulkaninfo` (from `vulkan-tools`) against 
 - `nix build .#default` yields `llama-server`, `llama-cli`, `llama-bench`; the wrapped binaries carry
   `VK_DRIVER_FILES` at the flake's radeon ICD (checked by inspecting the wrapper and running it).
 - `nix flake check` passes (builds the three hermetic checks).
-- `apps.doctor` exits 0 under the drm-shim inside the check, and on Medion against the real RTX 2080 (a
-  non-RDNA2 card — the doctor must report that plainly, not pass it silently).
+- `apps.doctor` exits 0 under the drm-shim inside the check (navi21, RDNA 2). On Medion against the real RTX
+  2080 — a non-RDNA2 card — the doctor must report that plainly and fail, not pass silently; that is the
+  doctor's correct behavior on a non-target machine, not a gate failure.
 - The Medion run of the wrapped `apps.default` server loads the model with the plan flags and answers a
   known-answer prompt (the rehearsal already proves the flags; this proves the wrapping).

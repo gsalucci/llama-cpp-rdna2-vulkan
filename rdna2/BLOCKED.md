@@ -38,3 +38,8 @@ measurement can close this.
 
 **Status.** Milestones 7 (flake) and 8 (report) do not depend on this gate and proceed. Milestone 7 ships the
 memory-approved plan flags and reports the finding (E33); the offload split and budget choice is the owner's.
+
+**Owner decision 2026-12-10:** "it's okay, we'll test on the actual hardware." The 25 tok/s requirement stands
+on paper (this entry stays open), but the owner accepts the projected figures for now and will measure real
+generation speed on the RX 6600 when the card is in hand. No action until then; the measured number replaces
+the projection in `rdna2/REPORT.md` section 4 when it exists.

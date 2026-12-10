@@ -123,7 +123,6 @@
             system,
             pkgs,
             pkgsCuda,
-            pkgsRocm,
             ...
           }:
           {
@@ -144,7 +143,9 @@
                 inherit llamaVersion;
               };
               llamaPackagesCuda = pkgsCuda.callPackage .devops/nix/scope.nix { inherit llamaVersion; };
-              llamaPackagesRocm = pkgsRocm.callPackage .devops/nix/scope.nix { inherit llamaVersion; };
+              # llamaPackagesRocm removed (owner decision 2026-12-10): the ROCm package
+              # variant and its nixpkgs instance are gone entirely — no ROCm anywhere
+              # (MISSION.md section 3). The Vulkan build in rdna2.nix is the only GPU path.
             };
 
             # We don't use the overlay here so as to avoid making too many instances of nixpkgs,
@@ -175,7 +176,8 @@
                 mpi-cuda = config.legacyPackages.llamaPackages.llama-cpp.override { useMpi = true; };
               }
               // lib.optionalAttrs (system == "x86_64-linux") {
-                rocm = config.legacyPackages.llamaPackagesRocm.llama-cpp;
+                # rocm removed (owner decision 2026-12-10): with llamaPackagesRocm and the
+                # pkgsRocm nixpkgs instance gone, no ROCm package is reachable from the flake.
 
                 # sycl removed (rdna2/EVIDENCE.md E34): it needs intel-oneapi-toolkit,
                 # which is unfree (intel-eula, issl, asl20) and refused by this flake's

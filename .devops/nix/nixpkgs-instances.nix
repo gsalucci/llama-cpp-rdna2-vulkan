@@ -35,11 +35,8 @@
               ]
             ) (p.meta.licenses or (lib.toList p.meta.license));
         };
-        # Ensure dependencies use ROCm consistently
-        pkgsRocm = import inputs.nixpkgs {
-          inherit system;
-          config.rocmSupport = true;
-        };
+        # pkgsRocm removed (owner decision 2026-12-10): the ROCm nixpkgs instance fed only
+        # the removed rocm package variant; no ROCm anywhere (MISSION.md section 3).
       };
     };
 }

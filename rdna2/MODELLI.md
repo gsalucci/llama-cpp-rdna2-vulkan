@@ -1,0 +1,161 @@
+# Modelli candidati per RX 6600 8GB + 32GB RAM — punteggi e confronto
+
+Raccolta del 2026-12-13 (solo benchmark pubblicati e metadati HF; nessun
+download eseguito per questa indagine). Riferimenti fissi scelti dall'owner:
+**Flint 40B-A2.5B** e **Qwen4-35B-A3B**. Tutti gli altri sono messi in
+rapporto a questi due.
+
+Avvertenza metodologica: le versioni di Terminal-Bench (2.0 / 2.1 / 4.1)
+e gli harness (scaffold, temperatura, budget) cambiano i punteggi anche del
+30–50%. I confronti hanno senso solo entro la stessa versione/fonte.
+Le velocità locali stimate sono proiezioni (rapporto bande 224/360 GB/s
+verso le misure pubblicate su altre GPU), non misure su questa RX 6600.
+
+Vincoli del nostro setup (misurati, E41): VRAM libera ~6.4 GB utili,
+RAM pinnabile per expert ~20–24 GB comodi (32 GB totali meno OS/desktop),
+MoE cache llama.cpp (`src/llama-moe-cache.cpp`) già nel build pinnato.
+Obiettivo: ≥20 tok/s in generazione + prefill rapido, qualità agentica
+(tool-calling, task completion da terminale) prioritaria sulla velocità grezza.
+
+## Ancore di riferimento
+
+### Flint 40B-A2.5B (Recursive, ott 2026)
+
+- 39.8B totali / 2.5B attivi, 49 layer (47 MoE, expert 2048×512×3),
+  35 layer sliding-window + 14 full-attention
+- Score dichiarati dal produttore: SWE-bench Pro v2 **89.7%**,
+  SWE-bench Verified **74.2%**, Terminal-Bench 2.1 **54.9%**,
+  LiveCodeBench v6 80.3%
+- GGUF (Unsloth UD): IQ1_M 11.4 GB · Q3_K_XL 18.5 GB · **Q4_K_M 23.4 GB**
+  (ggml-org) · Q4_K_XL 25.1 GB · Q5_K_XL 29.9 GB
+- Ricetta pubblica collaudata (RTX 3060 12GB): expert ~20 GB in RAM pinnata,
+  cache MoE 2944 MiB, ctx 131072 f16 KV, `-b/-ub 4096`:
+  **58.8 tok/s decode, 1708 tok/s prefill**, needle 3/3 a 120k
+- Supporto nel nostro build: sì (`src/models/flint.cpp`, b13083)
+- Stima su RX 6600: ~28–36 tok/s (proiezione da banda), RAM ok, VRAM stretta
+  con cache 2048–2944 MiB a ctx 65536
+
+### Qwen4-35B-A3B (attuale)
+
+- 35B totali / ~3B attivi, 41 blocchi (40 + MTP), ibrido Gated DeltaNet +
+  sparse attention, tabella n-gram 21.7 GB separata
+- Score: Terminal-Bench 2.0 **48.9%** (test indipendente appaiato, omidsaffari);
+  TB 4.1: **21.2%** (Artificial Analysis, versione molto più dura);
+  DeepSWE v1.1 **61.8**, NL2Repo **51.7** (scheda Qwen via omidsaffari)
+- Prove d'uso agentico locale (holon.run, UD-Q4_K_XL): 22/24 task repo
+  multi-turn, ~5 turni/task, 3.27× più veloce del riferimento denso
+- GGUF: IQ3_XXS 15.5 GB (ISTA, **misurato qui: 30 tok/s gen, 295 tok/s prefill**)
+  · IQ2_S 13.4 GB (16.3 tok/s misurato) · Q4_K_M ~32.9 GB totali
+  (misurato da terzi su 3060 Ti 8GB: ~52 tok/s decode; qui atteso ~25, proiezione)
+  · UD-Q4_K_XL 36.2 GB (usato da holon.run su 24GB/64GB, fuori portata RAM qui)
+
+## Altri candidati, in rapporto alle ancore
+
+### Inkling 2 Mini (Thinking Machines) — il più interessante dei "nuovi"
+
+- 26.4B totali / 3.4B attivi (~5.4B effettivi col looping), architettura
+  looped-MoE: **supporto presente nel nostro build** (LLM_ARCH_INKLING2/LOOP)
+- Score: Terminal-Bench 2.1 **71.6%** (harness pi; Qwen3.8-27B: 73.0 nella
+  stessa tabella), DeepSWE v1.1 **48.2%** (vs Qwen3.8-27B 42.2)
+  → TB 2.1 molto sopra Flint (54.9) e Qwen4 (70.11 in tabella ukisai-Swift,
+  harness diverso: confronto indicativo, non stretto)
+- GGUF: ISTA GSQ-RCO IQ3_XXS **10.6 GB**, IQ3_S 11.4 GB; Unsloth UD-Q4_K_M 16.6 GB
+- Fit: RAM e VRAM comodissimi (è il più piccolo della lista seria);
+  velocità attesa in classe Qwen4 (proiezione). Da verificare in locale:
+  supporto tool-calling/template nel nostro build e qualità reale su
+  task di terminale (i 71.6% sono dell'harness "pi", non OpenCode)
+
+### GLM-4.7-Flash (Z.ai, gen 2026)
+
+- 30B totali / ~3B attivi (3.6B secondo Unsloth), ctx 200k
+- Score: SWE-bench Verified **59.2%** (benchlm, confronto appaiato:
+  Qwen3-Coder-30B 51.6 sullo stesso benchmark); TB non trovato pubblicato
+- GGUF: UD-IQ3_XXS 12.9 GB · **Q4_K_M 18.3 GB** · UD-Q4_K_XL 17.5 GB
+- Fit: comodo ovunque (expert pinnati ~16 GB); velocità attesa in classe
+  Qwen4 a parità di quant (proiezione). Opinioni d'uso forti per coding
+  agentico, ma manca un TB pubblico per ancorarlo a Flint/Qwen4
+
+### Qwen3.6-35B-A3B (predecessore di Qwen4)
+
+- Stesso telaio 35B/3B, senza tabella n-gram incorporata come Qwen4 GSQ
+- Score (harness Qwen): SWE-bench Verified **73.4%**, TB 2.0 **51.5%**
+  → TB 2.0 sopra Qwen4 (48.9% nel test indipendente; harness diversi,
+  orientativo). NL2Repo 29.4 (harness diverso da Qwen4: 51.7 non confrontabile)
+- GGUF: Q4_K_M ~20.4 GB → expert pinnati ~18 GB, fit buono; velocità attesa
+  in classe Qwen4 (proiezione)
+
+### Qwen3-Coder-Next (80B-A3B, feb 2026)
+
+- 80B totali / 3B attivi, ibrido (base Qwen3-Next-80B)
+- Score: SWE-bench Verified **70.6%**, TB 2.0 **51.7%** (tabella locale unsloth)
+  → qualità agentica alta, in linea con Flint/Qwen4
+- GGUF: IQ3_XXS 28.5 GB · Q4_K_M 48.5 GB
+- Fit: **respinto per RAM** — gli expert sono ~75B parametri: pinnarli
+  richiede ~26–30 GB già a IQ3, oltre il comodo in 32 GB totali;
+  in mmap+streaming la velocità crollerebbe sotto i 20 tok/s (stima)
+
+### GLM-5.3-Flash (Z.ai) — respinto per dimensione
+
+- **320B totali / 18B attivi**, multimodale. Score ottimi (TB 2.1 **84.3%**,
+  DeepSWE 63.4) ma classe hardware diversa
+- GGUF: più piccola UD-IQ1_S **93.1 GB**; anche a ~1 bit sarebbero ~40 GB
+  di soli expert, oltre la RAM pinnabile; traffico attivo ~5–6 GB/token
+  → poche tok/s su questo hardware (stima). Non quantizzabile qui in modo usabile
+
+### Ling-mini-2.0 / Ring-mini-2.0 (InclusionAI)
+
+- 16.3B totali / 1.43B attivi (1/32), contesto **32.768 max**
+- GGUF presenti (anche ufficiali inclusionAI); qualità sotto la classe 30B
+  e contesto dimezzato: respinti per uso agentico serio, ok come modelli
+  piccoli/veloci secondari
+
+### ERNIE-4.5-21B-A3B (Baidu)
+
+- 21B totali / 3B attivi; GGUF Q4_K_M 14.2 GB — entra comodamente
+- Segnali negativi per l'uso agentico: dataset SWE-Arena marca
+  `tool_calling: false`; una valutazione terza riporta tool-calling 0/40.
+  Nessun TB pubblicato trovato. Respinto finché non emergono prove contrarie
+
+### Nemotron-3-Nano-30B-A3B (NVIDIA)
+
+- 30B/3B, GGUF abbondanti; picco di velocità pubblicato alto
+  (llamaperf: 93 tok/s gen su GPU non specificata in Q4_K_M)
+- Score deboli dove conta: TB hard subset **8.5**, LiveCodeBench **12.1%**.
+  Respinto per coding/agentico
+
+### gpt-oss-20b (OpenAI)
+
+- 21B/3.6B attivi, MXFP4 ~12 GB — fit facile
+- SWE-bench Verified 60.7% (riportato da OpenAI) ma **Terminal-Bench 2.0: 3.4%**
+  (mini-SWE-agent): debole proprio sul terminale autonomo. Respinto per questo uso
+
+### Qwen3.8-27B (denso) e Qwen3-Coder-30B-A3B — respinti per profilo
+
+- Qwen3.8-27B: TB 2.1 **73.0%** (il più alto della lista) ma denso:
+  27B attivi = ~16.5 GB letti a ogni token in Q4 → su questa macchina
+  pochi tok/s (nei test holon: 5–10 min/task su Apple Silicon 64 GB)
+- Qwen3-Coder-30B-A3B: TB 31.3% (versione vecchia), SWE 51.6%;
+  nella prova holon: veloce ma vagante (23–37 turni, timeout ~metà suite)
+
+## Sintesi per il nostro hardware
+
+1. **Flint 40B-A2.5B Q4_K_M** — miglior candidato agentico: specializzato,
+   ricetta consumer-GPU già validata con MoE cache, supportato dal build,
+   RAM pinnata ~20 GB fattibile, velocità attesa sopra soglia con margine.
+2. **Qwen4-35B-A3B in Q4 (K_M/XL)** — aggiornamento qualità dello stesso
+   modello già integrato; Q4_K_M da misurare in casa prima di sostituire
+   il default IQ3 (RAM pinnata ~27 GB: stretta ma con precedenti su 8GB).
+3. **Inkling 2 Mini GSQ-RCO IQ3/Q4** — il "non comune" più promettente:
+   TB 2.1 71.6% pubblicato, 10.6–16.6 GB, architettura supportata;
+   manca una prova d'uso con OpenCode/llama.cpp su hardware consumer.
+4. **GLM-4.7-Flash / Qwen3.6-35B-A3B Q4_K_M** — alternative solide e comode
+   in RAM, sotto le ancore sui punteggi appaiati disponibili.
+5. **Attuale Qwen4 IQ3_XXS** — resta il più veloce misurato in casa
+   (30 tok/s) e il più leggero; è il default finché una delle sopra
+   non viene misurata migliore in velocità+qualità sui nostri task.
+
+Fonti: schede HF (API `?blobs=true` per le dimensioni), benchlm.ai
+(confronti appaiati), omidsaffari.com (Qwen4), holon.run (suite agentica
+locale), datastudios/orcarouter (Qwen4 vs Qwen3.6), vdf.ai e
+davidghatley.github.io (ricette consumer-GPU), schede Recursive/Thinking
+Machines via MarkTechPost/Medium. Date di accesso: 2026-12-13.

@@ -174,6 +174,43 @@
         exec ${wrappedPkg}/bin/llama-server "''${args[@]}" "$@"
       '';
 
+      # --- llama-manager: the Go control app (manager/, stdlib only, no deps).
+      # Downloads the manifest models if missing/stale (SHA-256 verified, same
+      # values as harness/fetch-model.sh), starts the wrapped llama-server from
+      # this flake detached with the plan flags and waits for /health, stops
+      # only the recorded process group, and prints the OpenCode provider block.
+      # Installed with Nix only: packages.manager (wrapped here so
+      # LLAMA_SERVER_BIN always points at this flake's Vulkan llama-server) and
+      # apps.manager (`nix run .#manager`). packages.llama-manager-bin is the
+      # bare Go binary (LLAMA_SERVER_BIN then decides the server). No ROCm: the
+      # manager has no GPU code and the server is the Vulkan-only wrappedPkg.
+      managerBin = pkgs.buildGoModule {
+        pname = "llama-manager";
+        version = "0.1.0";
+        src = ../../manager;
+        # Zero external dependencies, nothing to vendor.
+        vendorHash = null;
+        ldflags = [ "-X main.version=0.1.0" ];
+        meta = {
+          description = "Download models and start/stop this repo's Vulkan llama-server for OpenCode";
+          mainProgram = "llama-manager";
+        };
+      };
+
+      manager = pkgs.stdenvNoCC.mkDerivation {
+        pname = "llama-manager";
+        version = managerBin.version;
+        nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+        unpackPhase = "true";
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/bin"
+          makeWrapper ${managerBin}/bin/llama-manager "$out/bin/llama-manager" \
+            --set LLAMA_SERVER_BIN "${wrappedPkg}/bin/llama-server"
+          runHook postInstall
+        '';
+      };
+
       # --- the three hermetic checks + the doctor smoke test ------------------------
       # Each runs test-backend-ops from the UNWRAPPED Vulkan package (no wrapper
       # VK_DRIVER_FILES default to fight) and pins its ICD with VK_ICD_FILENAMES exactly as
@@ -326,12 +363,31 @@
           fi
           exit 0
         '';
+
+        # manager smoke test: the bare Go binary runs, reports its version and
+        # emits the OpenCode provider block with the default 8080 base URL.
+        # No server, no network, no model file involved.
+        manager = pkgs.runCommand "manager-check" {
+          nativeBuildInputs = [ pkgs.gnugrep pkgs.coreutils ];
+        } ''
+          runHook preCheck
+          mkdir -p "$out"
+          ${managerBin}/bin/llama-manager version >"$out/version.log" 2>&1 || { cat "$out/version.log" >&2; exit 1; }
+          ${managerBin}/bin/llama-manager opencode-config >"$out/config.log" 2>&1 || { cat "$out/config.log" >&2; exit 1; }
+          grep -q "llama-manager 0.1.0" "$out/version.log" || { echo "manager-check: version mismatch" >&2; exit 1; }
+          grep -q "http://127.0.0.1:8080/v1" "$out/config.log" || { echo "manager-check: baseURL mismatch" >&2; exit 1; }
+          grep -q "qwen4-35b-a3b" "$out/config.log" || { echo "manager-check: model id missing" >&2; exit 1; }
+          runHook postCheck
+          echo "manager smoke check: PASS" >"$out/result"
+        '';
       };
     in
     {
       packages = {
         default = wrappedPkg;
         vulkan = vulkanPkg;
+        manager = manager;
+        llama-manager-bin = managerBin;
       };
       # Exposed so the flake gate (harness/gates/flake.sh) can run the doctor under
       # the drm-shim directly (MISSION.md:276); the hermetic doctor check below uses
@@ -343,6 +399,7 @@
       apps = {
         default = { type = "app"; program = "${serverApp}/bin/llama-server-rdna2"; };
         doctor = { type = "app"; program = "${doctor}/bin/rdna2-doctor"; };
+        manager = { type = "app"; program = "${manager}/bin/llama-manager"; };
       };
     };
 }

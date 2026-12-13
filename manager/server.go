@@ -46,14 +46,14 @@ func loadPidRecord(dir string) (*pidRecord, error) {
 }
 
 func savePidRecord(dir string, r *pidRecord) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(pidFilePath(dir), b, 0o644)
+	return os.WriteFile(pidFilePath(dir), b, 0o600)
 }
 
 // processAlive reports whether pid exists and is not a zombie.
@@ -96,7 +96,7 @@ func verifyRecordedProcess(r *pidRecord) error {
 	args, err := procCmdline(r.PID)
 	if err != nil {
 		// No /proc (non-Linux): cannot verify; refuse rather than guess.
-		return fmt.Errorf("cannot verify pid %d (%v); refusing to signal it", r.PID, err)
+		return fmt.Errorf("cannot verify pid %d (refusing to signal it): %w", r.PID, err)
 	}
 	if len(args) == 0 {
 		return fmt.Errorf("pid %d has empty cmdline; refusing to signal it", r.PID)
@@ -160,13 +160,13 @@ func pollHealth(ctx context.Context, client *http.Client, host string, port int)
 	if err != nil {
 		return healthResult{}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	return healthResult{OK: resp.StatusCode == http.StatusOK, Code: resp.StatusCode, Body: string(b)}
 }
 
 func tailFile(path string, n int) string {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // path is the server log inside the state dir
 	if err != nil {
 		return ""
 	}
@@ -192,7 +192,7 @@ type startOptions struct {
 
 // startServer launches llama-server detached (own session, log file), records
 // the pidfile, then waits for /health. Returns the record once healthy.
-func startServer(ctx context.Context, opts startOptions) (*pidRecord, error) {
+func startServer(ctx context.Context, opts *startOptions) (*pidRecord, error) {
 	if rec, err := loadPidRecord(opts.StateDir); err == nil && processAlive(rec.PID) {
 		return nil, fmt.Errorf("llama-server already running (pid %d, state dir %s); run `stop` first", rec.PID, opts.StateDir)
 	}
@@ -200,22 +200,22 @@ func startServer(ctx context.Context, opts startOptions) (*pidRecord, error) {
 	// Refuse a busy port instead of health-polling a foreign server.
 	ln, err := net.Listen("tcp", net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port)))
 	if err != nil {
-		return nil, fmt.Errorf("cannot bind %s:%d (%v); port busy, refusing to start", opts.Host, opts.Port, err)
+		return nil, fmt.Errorf("cannot bind %s:%d (port busy, refusing to start): %w", opts.Host, opts.Port, err)
 	}
-	ln.Close()
+	_ = ln.Close()
 
-	if err := os.MkdirAll(opts.StateDir, 0o755); err != nil {
-		return nil, err
+	if merr := os.MkdirAll(opts.StateDir, 0o750); merr != nil {
+		return nil, merr
 	}
 	logPath := logFilePath(opts.StateDir)
-	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // log path is inside the operator-chosen state dir
 	if err != nil {
 		return nil, err
 	}
-	defer lf.Close()
+	defer func() { _ = lf.Close() }()
 
 	args := buildServerArgs(opts.Model, opts.Ple, opts.Mmproj, opts.Alias, opts.Host, opts.Port, opts.Extra)
-	cmd := exec.Command(opts.ServerBin, args...)
+	cmd := exec.Command(opts.ServerBin, args...) //nolint:gosec // binary is operator-configured (flag/env/Nix wrapper); args are built in code
 	cmd.Stdout = lf
 	cmd.Stderr = lf
 	cmd.Stdin = nil
@@ -232,7 +232,7 @@ func startServer(ctx context.Context, opts startOptions) (*pidRecord, error) {
 		StartedAt: time.Now().UTC(),
 	}
 	if err := savePidRecord(opts.StateDir, rec); err != nil {
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 		return nil, err
 	}
 
@@ -240,7 +240,7 @@ func startServer(ctx context.Context, opts startOptions) (*pidRecord, error) {
 	deadline := time.Now().Add(opts.Timeout)
 	for {
 		if !processAlive(rec.PID) {
-			os.Remove(pidFilePath(opts.StateDir))
+			_ = os.Remove(pidFilePath(opts.StateDir))
 			return nil, fmt.Errorf("llama-server exited during startup; last log lines (%s):\n%s", logPath, tailFile(logPath, 20))
 		}
 		if now := time.Now(); now.After(deadline) {
@@ -268,7 +268,7 @@ func stopServer(dir string, timeout time.Duration) (string, error) {
 		return "", err
 	}
 	if !processAlive(rec.PID) {
-		os.Remove(pidFilePath(dir))
+		_ = os.Remove(pidFilePath(dir))
 		return fmt.Sprintf("not running (stale pidfile for pid %d removed)", rec.PID), nil
 	}
 	if err := verifyRecordedProcess(rec); err != nil {
@@ -277,14 +277,14 @@ func stopServer(dir string, timeout time.Duration) (string, error) {
 	// Negative pid: the whole session/process group the manager created.
 	signalGroup := func(sig syscall.Signal) {
 		if err := syscall.Kill(-rec.PID, sig); err != nil {
-			syscall.Kill(rec.PID, sig)
+			_ = syscall.Kill(rec.PID, sig)
 		}
 	}
 	signalGroup(syscall.SIGTERM)
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if !processAlive(rec.PID) {
-			os.Remove(pidFilePath(dir))
+			_ = os.Remove(pidFilePath(dir))
 			return fmt.Sprintf("stopped pid %d (SIGTERM)", rec.PID), nil
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -293,7 +293,7 @@ func stopServer(dir string, timeout time.Duration) (string, error) {
 	killDeadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(killDeadline) {
 		if !processAlive(rec.PID) {
-			os.Remove(pidFilePath(dir))
+			_ = os.Remove(pidFilePath(dir))
 			return fmt.Sprintf("stopped pid %d (SIGKILL after %s)", rec.PID, timeout), nil
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -321,7 +321,7 @@ func serverStatus(ctx context.Context, dir string) (statusInfo, error) {
 	if st.Health.OK {
 		url := fmt.Sprintf("http://%s:%d/v1/models", urlHost(rec.Host), rec.Port)
 		if resp, err := client.Get(url); err == nil {
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			var payload struct {
 				Data []struct {
 					ID string `json:"id"`

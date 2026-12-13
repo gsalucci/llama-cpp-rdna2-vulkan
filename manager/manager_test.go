@@ -134,7 +134,7 @@ func TestEnsureModelsCachedAndStale(t *testing.T) {
 	content := []byte("tiny model shard bytes")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+shard1Name {
-			w.Write(content)
+			_, _ = w.Write(content)
 			return
 		}
 		http.NotFound(w, r)
@@ -248,7 +248,7 @@ func TestPortFreeCheckHelper(t *testing.T) {
 	if err != nil {
 		t.Skipf("loopback listen unavailable: %v", err)
 	}
-	ln.Close()
+	_ = ln.Close()
 }
 
 func TestManifestMatchesFetchModelScript(t *testing.T) {

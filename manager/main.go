@@ -76,9 +76,17 @@ func main() {
 	}
 }
 
+func modelsDirFlag(fs *flag.FlagSet) *string {
+	return fs.String("models-dir", "", "models directory")
+}
+
+func stateDirFlag(fs *flag.FlagSet) *string {
+	return fs.String("state-dir", "", "state directory (pidfile + log)")
+}
+
 func cmdDownload(args []string) error {
 	fs := flag.NewFlagSet("download", flag.ContinueOnError)
-	md := fs.String("models-dir", "", "models directory")
+	md := modelsDirFlag(fs)
 	base := fs.String("base-url", "", "HF base URL override (default: allowlisted ISTA-DASLab repo)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -91,10 +99,10 @@ func cmdDownload(args []string) error {
 
 func cmdStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
-	md := fs.String("models-dir", "", "models directory")
-	sd := fs.String("state-dir", "", "state directory (pidfile + log)")
-	host := fs.String("host", "127.0.0.1", "bind host (--host 0.0.0.0 to expose on the LAN)")
-	port := fs.Int("port", 8080, "bind port (OpenCode default config expects 8080)")
+	md := modelsDirFlag(fs)
+	sd := stateDirFlag(fs)
+	host := fs.String("host", defaultHost, "bind host (--host 0.0.0.0 to expose on the LAN)")
+	port := fs.Int("port", defaultPort, "bind port (OpenCode default config expects 8080)")
 	model := fs.String("model", "", "custom model .gguf path (default: manifest shard 1)")
 	ple := fs.String("ple", "", "custom --ple path (default model only: manifest shard 2)")
 	mmproj := fs.String("mmproj", "", "custom --mmproj path (default model only: manifest projector)")
@@ -133,26 +141,18 @@ func cmdStart(args []string) error {
 	} else {
 		dir := modelsDir(*md)
 		if *noDownload {
-			paths := map[string]string{}
-			for _, mf := range modelManifest {
-				p := filepath.Join(dir, mf.Name)
-				ok, err := verifyFile(p, mf.SHA256, mf.Size)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					return fmt.Errorf("%s missing or stale in %s; run `llama-manager download` first (or drop --no-download)", mf.Name, dir)
-				}
-				paths[mf.Name] = p
+			paths, merr := verifiedManifestPaths(dir)
+			if merr != nil {
+				return merr
 			}
 			opts.Model = paths[shard1Name]
 			opts.Ple = paths[shard2Name]
 			opts.Mmproj = paths[mmprojName]
 		} else {
 			fmt.Printf("models dir: %s\n", dir)
-			paths, err := ensureModels(context.Background(), dir, hfBase(*base), httpClient())
-			if err != nil {
-				return err
+			paths, merr := ensureModels(context.Background(), dir, hfBase(*base), httpClient())
+			if merr != nil {
+				return merr
 			}
 			opts.Model = paths[shard1Name]
 			opts.Ple = paths[shard2Name]
@@ -166,7 +166,7 @@ func cmdStart(args []string) error {
 		}
 	}
 
-	rec, err := startServer(context.Background(), opts)
+	rec, err := startServer(context.Background(), &opts)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func cmdStart(args []string) error {
 
 func cmdStop(args []string) error {
 	fs := flag.NewFlagSet("stop", flag.ContinueOnError)
-	sd := fs.String("state-dir", "", "state directory (pidfile + log)")
+	sd := stateDirFlag(fs)
 	timeout := fs.Duration("timeout", 30*time.Second, "grace period after SIGTERM before SIGKILL")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -193,7 +193,7 @@ func cmdStop(args []string) error {
 
 func cmdStatus(args []string) error {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	sd := fs.String("state-dir", "", "state directory (pidfile + log)")
+	sd := stateDirFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -220,8 +220,8 @@ func cmdStatus(args []string) error {
 
 func cmdOpencodeConfig(args []string) error {
 	fs := flag.NewFlagSet("opencode-config", flag.ContinueOnError)
-	host := fs.String("host", "127.0.0.1", "host OpenCode should dial")
-	port := fs.Int("port", 8080, "server port")
+	host := fs.String("host", defaultHost, "host OpenCode should dial")
+	port := fs.Int("port", defaultPort, "server port")
 	alias := fs.String("model-id", defaultAlias, "model id (must match --model-id used at start)")
 	if err := fs.Parse(args); err != nil {
 		return err

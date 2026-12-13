@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Full gate inside the pinned nixos/nix container: ci/ci.sh bootstraps the
+  # flake-locked nixpkgs toolchain (go, golangci-lint v2, govulncheck,
+  # gitleaks, shellcheck, actionlint) and runs gofmt + vet + lint +
+  # test -race with coverage floor + build/smoke + govulncheck + secret
+  # scan + shellcheck + docs check + actionlint. Trusted-host equivalent of
+  # feralos' gate job: privileged so the in-container Nix sandbox works.
+  gate:
+    name: gate (fmt+vet+lint+test-race+build+secrets+shellcheck+docs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run gate (nixos/nix container)
+        run: |
+          docker run --privileged --rm -v "$PWD:/src" -w /src nixos/nix:latest sh -c \
+            'git config --global --add safe.directory /src && bash ci/ci.sh'
+      - name: Upload coverage profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-coverage
+          path: manager/cover.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Standalone ShellCheck job (same script list as ci/ci.sh). Uses the
+  # Alpine image (Docker Hub alpine is on this repo's download allowlist).
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck project scripts
+        run: |
+          docker run --rm -v "$PWD:/mnt" --workdir /mnt alpine:3.24 sh -c \
+            'apk add --no-cache shellcheck >/dev/null && shellcheck ci/ci.sh ci/docs_check.sh .githooks/pre-commit'
+
+  # Standalone docs job: relative links + referenced paths (pure bash).
+  docs:
+    name: docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docs link/path check
+        run: bash ci/docs_check.sh
+
+  # Nix packaging job: build the bare Go binary, the hermetic smoke check
+  # and the full wrapped manager (Mesa + llama.cpp Vulkan build from the
+  # flake; on hosted runners this is the long pole, hence 90 minutes).
+  nix:
+    name: nix build (manager bin + smoke check + wrapped manager)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build manager derivations
+        run: |
+          docker run --privileged --rm -v "$PWD:/src" -w /src nixos/nix:latest sh -c '
+            git config --global --add safe.directory /src &&
+            mkdir -p ~/.config/nix &&
+            printf "experimental-features = nix-command flakes\n" > ~/.config/nix/nix.conf &&
+            nix build .#llama-manager-bin .#checks.x86_64-linux.manager .#manager -L &&
+            nix eval .#apps.x86_64-linux.manager.program &&
+            nix run .#manager -- version'

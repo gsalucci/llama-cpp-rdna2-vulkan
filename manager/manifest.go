@@ -53,21 +53,12 @@ var modelManifest = []modelFile{
 	},
 }
 
-func manifestByName(name string) (modelFile, bool) {
-	for _, f := range modelManifest {
-		if f.Name == name {
-			return f, true
-		}
-	}
-	return modelFile{}, false
-}
-
 func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // path is built from the fixed manifest under the models dir
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
@@ -106,7 +97,7 @@ func (w *progressWriter) Write(p []byte) (int, error) {
 	w.done += int64(len(p))
 	if w.total > 0 && w.done-w.last >= 64<<20 {
 		w.last = w.done
-		fmt.Fprintf(w.out, "  %s: %d/%d MiB (%.0f%%)\n", w.name, w.done>>20, w.total>>20, 100*float64(w.done)/float64(w.total))
+		_, _ = fmt.Fprintf(w.out, "  %s: %d/%d MiB (%.0f%%)\n", w.name, w.done>>20, w.total>>20, 100*float64(w.done)/float64(w.total))
 	}
 	return len(p), nil
 }
@@ -131,14 +122,14 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	appendMode := offset > 0 && resp.StatusCode == http.StatusPartialContent
-	switch {
-	case resp.StatusCode == http.StatusOK:
+	switch resp.StatusCode {
+	case http.StatusOK:
 		appendMode = false
 		offset = 0
-	case resp.StatusCode == http.StatusPartialContent:
+	case http.StatusPartialContent:
 		// resume accepted
 	default:
 		return fmt.Errorf("GET %s: %s", url, resp.Status)
@@ -148,7 +139,7 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 	if appendMode {
 		flags = os.O_CREATE | os.O_WRONLY | os.O_APPEND
 	}
-	f, err := os.OpenFile(part, flags, 0o644)
+	f, err := os.OpenFile(part, flags, 0o644) //nolint:gosec // part path is dest+".part" inside the models dir
 	if err != nil {
 		return err
 	}
@@ -158,12 +149,12 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 		fmt.Printf("downloading %s (%d bytes) from %s\n", filepath.Base(dest), wantSize, url)
 	}
 	pw := &progressWriter{total: wantSize, done: offset, out: os.Stdout, name: filepath.Base(dest)}
-	if _, err := io.Copy(io.MultiWriter(f, pw), resp.Body); err != nil {
-		f.Close()
-		return fmt.Errorf("download interrupted (partial file kept for resume): %w", err)
+	if _, cerr := io.Copy(io.MultiWriter(f, pw), resp.Body); cerr != nil {
+		_ = f.Close()
+		return fmt.Errorf("download interrupted (partial file kept for resume): %w", cerr)
 	}
-	if err := f.Close(); err != nil {
-		return err
+	if cerr := f.Close(); cerr != nil {
+		return cerr
 	}
 
 	ok, err := verifyFile(part, wantSHA, wantSize)
@@ -176,7 +167,7 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 		if fi != nil {
 			sz = fi.Size()
 		}
-		os.Remove(part)
+		_ = os.Remove(part)
 		return fmt.Errorf("VERIFY FAILED: %s size=%d want=%d (file removed)", filepath.Base(dest), sz, wantSize)
 	}
 	if err := os.Rename(part, dest); err != nil {
@@ -190,7 +181,7 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 // downloading (or re-downloading a stale file) when needed. Returns the
 // resolved local paths keyed by manifest name.
 func ensureModels(ctx context.Context, dir, base string, client *http.Client) (map[string]string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(modelManifest))
@@ -207,7 +198,7 @@ func ensureModels(ctx context.Context, dir, base string, client *http.Client) (m
 		}
 		if _, err := os.Stat(dest); err == nil {
 			fmt.Printf("STALE (sha/size mismatch, redownloading): %s\n", mf.Name)
-			os.Remove(dest)
+			_ = os.Remove(dest)
 		}
 		url := strings.TrimRight(base, "/") + "/" + mf.Remote
 		if err := downloadFile(ctx, client, url, dest, mf.SHA256, mf.Size); err != nil {
@@ -215,6 +206,24 @@ func ensureModels(ctx context.Context, dir, base string, client *http.Client) (m
 		}
 	}
 	return out, nil
+}
+
+// verifiedManifestPaths returns local paths only when every manifest file in
+// dir already verifies; otherwise it names the first missing/stale file.
+func verifiedManifestPaths(dir string) (map[string]string, error) {
+	paths := make(map[string]string, len(modelManifest))
+	for _, mf := range modelManifest {
+		p := filepath.Join(dir, mf.Name)
+		ok, err := verifyFile(p, mf.SHA256, mf.Size)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("%s missing or stale in %s; run `llama-manager download` first (or drop --no-download)", mf.Name, dir)
+		}
+		paths[mf.Name] = p
+	}
+	return paths, nil
 }
 
 func httpClient() *http.Client {

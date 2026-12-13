@@ -1,0 +1,11 @@
+title = "llama-manager gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Go test fixtures (dummy hashes/keys) and generated coverage output"
+paths = [
+  '''manager/.*_test\.go''',
+  '''manager/cover\.out''',
+]

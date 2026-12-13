@@ -14,12 +14,14 @@ const x570Host = "skem-pc"
 
 const allowX570Env = "LLAMA_MANAGER_ALLOW_X570"
 
+const (
+	defaultHost = "127.0.0.1"
+	defaultPort = 8080
+)
+
 func guardHost() error {
-	host, err := os.Hostname()
-	if err != nil {
-		return nil
-	}
-	if host == x570Host && os.Getenv(allowX570Env) != "1" {
+	host, herr := os.Hostname()
+	if herr == nil && host == x570Host && os.Getenv(allowX570Env) != "1" {
 		return fmt.Errorf("refusing to load the model on %s (x570): the model runs only in Medion boxes (MISSION.md rule 5); set %s=1 only for a small non-Qwen test model", host, allowX570Env)
 	}
 	return nil
@@ -89,7 +91,7 @@ func hfBase(cliFlag string) string {
 // urlHost maps a bind host to the URL host a local client should dial.
 func urlHost(bindHost string) string {
 	if bindHost == "" || bindHost == "0.0.0.0" || bindHost == "::" {
-		return "127.0.0.1"
+		return defaultHost
 	}
 	return bindHost
 }

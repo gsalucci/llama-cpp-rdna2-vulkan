@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# pre-commit — fast local subset of ci/ci.sh (full gate runs in CI).
+# Install: git config core.hooksPath .githooks
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+FMT_DIRTY="$(gofmt -l manager)"
+if [ -n "$FMT_DIRTY" ]; then
+  echo "pre-commit: unformatted Go files:" >&2
+  echo "$FMT_DIRTY" >&2
+  exit 1
+fi
+
+(cd manager && go vet ./...) || { echo "pre-commit: go vet failed" >&2; exit 1; }
+(cd manager && go test ./...) || { echo "pre-commit: go test failed" >&2; exit 1; }
+
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck ci/ci.sh ci/docs_check.sh .githooks/pre-commit || {
+    echo "pre-commit: shellcheck failed" >&2
+    exit 1
+  }
+fi
+
+echo "pre-commit: ok (full gate: bash ci/ci.sh)"

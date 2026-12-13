@@ -99,3 +99,34 @@ Stdlib only, zero dependencies:
 ```bash
 go test ./...
 ```
+
+### CI
+
+Modeled on the feralos project's CI (one gate script mirrored by the
+workflow, blocking secret/shellcheck scans, warn-only govulncheck):
+
+- `.github/workflows/ci.yml` — four jobs: `gate` (full gate in a
+  `nixos/nix` container), `shellcheck` (standalone, Alpine),
+  `docs` (standalone link/path check), `nix` (builds
+  `.#llama-manager-bin`, the hermetic smoke check and the full wrapped
+  `.#manager`).
+- `ci/ci.sh` — the gate: gofmt, `go vet`, golangci-lint (v2 config in
+  `manager/.golangci.yml`), `go test -race` with a coverage floor
+  (`COVERAGE_MIN`, default 70%), builds + smoke, govulncheck (warning
+  only), gitleaks secret scan (blocking, scoped to this project's paths),
+  ShellCheck, docs check, actionlint. Tools come from the flake-locked
+  nixpkgs via `nix shell --inputs-from .` — the same pin source as the
+  packages. Run it locally (Linux + nix, or host tools with
+  golangci-lint v2):
+
+  ```bash
+  bash ci/ci.sh
+  ```
+
+- `.githooks/pre-commit` — fast local subset (gofmt/vet/test/shellcheck);
+  install with `git config core.hooksPath .githooks`.
+
+Note: CI runs on GitHub-hosted runners; inside CI the gate itself fetches
+only through the pinned nixpkgs (flake.lock) and the `nixos/nix`/`alpine`
+images, matching this repo's download allowlist for everything the gate
+controls.

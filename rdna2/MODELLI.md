@@ -204,6 +204,32 @@ della cache. È già stato fatto da altri, con tre livelli di disponibilità:
    dal dominio di calibrazione (chat generale, altre lingue) degrada —
    per questo ISTA calibra su code+agentic+vision insieme.
 
+### GLM-5.3-Flash prunato: perché non entra (analisi 2026-12-14)
+
+Fatti: 320B totali / **18B attivi per token**, 288 expert/layer in 42 layer
+MoE (+3 layer densi, vision tower). Il pruning riduce i parametri *totali*,
+ma **non quelli attivi per token**: il router continua a scegliere 8 expert
+su quelli tenuti, e il traffico minimo per token resta
+18e9 × bit-per-peso/8.
+
+- Per stare nei ~24 GB pinnabili in 32 GB di RAM servirebbe tenere ~78/288
+  expert (73% di pruning) a IQ2, o ~86 a IQ1_S: ben oltre il REAP50 già
+  validato (144/288). Il GGUF REAP50 esistente (patrickbdevaney) pesa
+  **72.1 GB** nella quantizzazione più piccola (IQ3_M) — da solo già
+  oltre la RAM.
+- Traffico/token a IQ2: ~4.5 GB letti da RAM/SSD anche con cache calda →
+  tetto fisico ~4–6 tok/s (stima da banda RAM ~20 GB/s), contro i ≥20 tok/s
+  richiesti (≤50 ms/token ⇒ ≤1 GB/token). Ridurre anche top-k 8→2 dimezza
+  il traffico ma snatura il calcolo addestrato e resta sotto soglia.
+- Conferma sperimentale pubblica: l'inference-optimization-playbook ha
+  tenuto 108/288 expert con REAP (19–22/25 task vs 4–9 con selezioni
+  frequency/random — la selezione REAP è decisiva), ma il build prunato
+  su **4 GPU ha fatto 10.8 tok/s**: su una RX 6600 8GB sarebbe meno.
+- Verdetto: prunare+quantizzare GLM-5.3-Flash lo fa *stare* su SSD
+  (e in RAM a filo), ma non lo rende usabile per agenti su questo
+  hardware. Resta fuori dalla rosa; i modelli della rosa hanno
+  ~3B attivi, 6× meno traffico per token.
+
 ## Sintesi per il nostro hardware
 
 1. **Flint 40B-A2.5B Q4_K_M** — miglior candidato agentico: specializzato,

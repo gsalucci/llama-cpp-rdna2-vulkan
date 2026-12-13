@@ -17,6 +17,13 @@ MoE cache llama.cpp (`src/llama-moe-cache.cpp`) già nel build pinnato.
 Obiettivo: ≥20 tok/s in generazione + prefill rapido, qualità agentica
 (tool-calling, task completion da terminale) prioritaria sulla velocità grezza.
 
+## Scelta (owner, 2026-12-13)
+
+I candidati finali sono tre: **Qwen4-35B-A3B**, **Inkling 2 Mini**,
+**Flint 40B-A2.5B**. Tutti gli altri modelli in questo documento restano
+documentati per confronto ma sono fuori dalla rosa. Prossimo passo
+valutato: expert pruning mirato al coding/agentico (sezione dedicata sotto).
+
 ## Ancore di riferimento
 
 ### Flint 40B-A2.5B (Recursive, ott 2026)
@@ -136,6 +143,66 @@ Obiettivo: ≥20 tok/s in generazione + prefill rapido, qualità agentica
   pochi tok/s (nei test holon: 5–10 min/task su Apple Silicon 64 GB)
 - Qwen3-Coder-30B-A3B: TB 31.3% (versione vecchia), SWE 51.6%;
   nella prova holon: veloce ma vagante (23–37 turni, timeout ~metà suite)
+
+## Expert pruning: togliere gli expert che non servono
+
+Idea: tenere solo gli expert più usati su un corpus di calibrazione
+coding/agentico, eliminare gli altri, riducendo file, RAM pinnata e miss
+della cache. È già stato fatto da altri, con tre livelli di disponibilità:
+
+### Chi l'ha già fatto (scaricabile da HF)
+
+- **ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder**: release expert-pruned
+  ufficiale del lab (512→256 expert/layer, scelti con RCO su dati code +
+  agentic + vision; dichiara 91.3% dello SWE-bench Verified del modello
+  intero). Dimostra che il metodo RCO di ISTA fa anche pruning, non solo
+  quantizzazione mista. Modello però fuori dalla nostra rosa (Flash-Next).
+- **xero0000/Qwen3.6-35B-A3B-128E-Pruned-GGUF**: 256→128 expert/layer,
+  top-k 8 invariato (Qwen3.6 è il predecessore diretto di Qwen4, stesso telaio).
+- **ManniX-ITA/Qwen3.6-27B-A3B-Coder-MTP-GGUF**: 256→184 expert, selezione
+  mirata al codice, ~35B→27B dichiarati.
+- **patrickbdevaney/GLM-5.3-Flash-REAP50-GGUF**: 288→144 expert/layer
+  (dimensione/qualità comunque fuori portata RAM per noi, vedi sopra).
+
+### Tooling esistente
+
+- **Upstream llama.cpp**: `tools/moe-pruning/gguf_prune.py` (score REAP:
+  frequenza × magnitudine d'attivazione per expert; slice dei tensori
+  `ffn_*_exps` e del router, patch dei metadata). **Assente nel nostro
+  albero pinnato b13083** (verificato: niente `tools/moe-pruning/`).
+- **moe-scalpel** (lucafulgenzi/moe-scalpel): profiling dominio-aware +
+  pruning chirurgico su GGUF (keep-list indipendenti per layer).
+- Discussione ggml-org #25622: statistiche per-expert dall'imatrix usate
+  per prunare OLSMoE del 25% — prova del metodo su corpus dominicale.
+
+### Disponibilità per i nostri tre modelli (verificato 2026-12-13 via API HF)
+
+- **Qwen4-35B-A3B**: nessun GGUF prunato serio trovato (solo varianti
+  abliterate amatoriali "Pruned-Abliterated", scopo diverso: rimuovere
+  filtri, non ottimizzare velocità/qualità coding)
+- **Flint 40B-A2.5B**: nessuna variante pruned trovata
+- **Inkling 2 Mini**: nessuna variante pruned trovata
+
+### Fattibilità in casa (se si decide di farlo)
+
+1. **Profilare**: contare le selezioni expert per layer su un corpus
+   coding/agentico (questo repo + harness known-answers + codice di
+   esercizio) con una patch di conteggio in `build_moe_ffn` (C++ nel fork,
+   dump JSON a fine run) — il nostro albero non ha le stats per-expert
+   nell'imatrix, serve la patch.
+2. **Slicing**: rimuovere le righe expert dai tensori `ffn_gate/up/down_exps`
+   (e shared invariato), rimappare le righe del router `ffn_gate_inp`,
+   aggiornare `expert_count` nei metadata. Sulle quantizzazioni i blocchi
+   sono per-riga: lo slicing per righe è sicuro. Da decidere strumento:
+   il tool upstream è Python (`gguf-py`), vietato dalle nostre regole per
+   codice scritto da noi — un cutter in Go (stesso linguaggio del manager)
+   o in C++ (tool nel fork) è la via coerente.
+3. **Risultato atteso** (proiezione, da misurare): dimezzando gli expert
+   (256→128) gli expert pinnati scendono da ~13.7 a ~7 GB (Qwen4 IQ3),
+   il file da 15.5 a ~8.5 GB, e la frazione coperta dalla cache VRAM sale:
+   atteso +20–40% di tok/s e RAM molto più libera. Rischio: qualità fuori
+   dal dominio di calibrazione (chat generale, altre lingue) degrada —
+   per questo ISTA calibra su code+agentic+vision insieme.
 
 ## Sintesi per il nostro hardware
 

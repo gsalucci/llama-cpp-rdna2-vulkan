@@ -21,9 +21,9 @@ func hashOf(b []byte) string {
 }
 
 func TestBuildServerArgsPlanFlags(t *testing.T) {
-	args := buildServerArgs("/m/shard1.gguf", "/m/shard2.gguf", "/m/mmproj.gguf", defaultAlias, "127.0.0.1", 8080, []string{"--api-key", "x"})
+	args := buildServerArgs("/m/shard1.gguf", "/m/shard2.gguf", "/m/mmproj.gguf", defaultAlias, "127.0.0.1", 8080, 65536, 3072, []string{"--api-key", "x"})
 	joined := strings.Join(args, " ")
-	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 42 -cmoe -c 131072 --parallel 1 -lv 4 --image-min-tokens 1024 --spec-type draft-mtp --ple /m/shard2.gguf --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
+	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 65536 --parallel 1 -lv 4 --image-min-tokens 1024 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp --ple /m/shard2.gguf --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
 	if joined != want {
 		t.Fatalf("args mismatch:\n got: %s\nwant: %s", joined, want)
 	}
@@ -37,7 +37,7 @@ func TestBuildServerArgsPlanFlags(t *testing.T) {
 }
 
 func TestBuildServerArgsNoOptionalFiles(t *testing.T) {
-	args := buildServerArgs("/m/custom.gguf", "", "", "custom", "0.0.0.0", 9999, nil)
+	args := buildServerArgs("/m/custom.gguf", "", "", "custom", "0.0.0.0", 9999, 32768, 0, nil)
 	joined := strings.Join(args, " ")
 	if strings.Contains(joined, "--ple") || strings.Contains(joined, "--mmproj ") {
 		t.Fatalf("unexpected optional flags: %s", joined)

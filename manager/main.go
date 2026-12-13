@@ -109,6 +109,8 @@ func cmdStart(args []string) error {
 	alias := fs.String("model-id", defaultAlias, "model id served at /v1/models (OpenCode model key)")
 	serverBin := fs.String("llama-server", "", "llama-server binary (default: $LLAMA_SERVER_BIN or PATH)")
 	base := fs.String("base-url", "", "HF base URL override")
+	ctxLen := fs.Int("ctx", 65536, "context length (q8_0 KV cache; measured default for RX 6600)")
+	moeCacheMiB := fs.Int("moe-cache-mib", 3072, "VRAM MoE expert cache in MiB (experts pinned in RAM with -lm none)")
 	timeout := fs.Duration("timeout", 300*time.Second, "max wait for /health after launch")
 	noDownload := fs.Bool("no-download", false, "require verified model files, do not download")
 	if err := fs.Parse(args); err != nil {
@@ -126,13 +128,15 @@ func cmdStart(args []string) error {
 	}
 
 	opts := startOptions{
-		ServerBin: bin,
-		Alias:     *alias,
-		Host:      *host,
-		Port:      *port,
-		StateDir:  stateDir(*sd),
-		Timeout:   *timeout,
-		Extra:     fs.Args(),
+		ServerBin:   bin,
+		Alias:       *alias,
+		Host:        *host,
+		Port:        *port,
+		Context:     *ctxLen,
+		MoeCacheMiB: *moeCacheMiB,
+		StateDir:    stateDir(*sd),
+		Timeout:     *timeout,
+		Extra:       fs.Args(),
 	}
 	if *model != "" {
 		opts.Model = *model

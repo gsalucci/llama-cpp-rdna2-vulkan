@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 )
 
-// x570Host is the hostname of the x570 editing machine (MISSION.md rule 5:
-// never load the Qwen4 model on x570; the model runs only in Medion boxes).
-// The guard refuses to start there unless LLAMA_MANAGER_ALLOW_X570=1.
-const x570Host = "skem-pc"
-
+// Owner directive 2026-12-13 (repository AGENTS.md): the speed goal lifts
+// the Medion-only / x570 restrictions — the model may run on any local
+// hardware. guardHost therefore no longer refuses any host; it remains as a
+// documented no-op seam for future policy.
 const allowX570Env = "LLAMA_MANAGER_ALLOW_X570"
 
 const (
@@ -20,10 +19,8 @@ const (
 )
 
 func guardHost() error {
-	host, herr := os.Hostname()
-	if herr == nil && host == x570Host && os.Getenv(allowX570Env) != "1" {
-		return fmt.Errorf("refusing to load the model on %s (x570): the model runs only in Medion boxes (MISSION.md rule 5); set %s=1 only for a small non-Qwen test model", host, allowX570Env)
-	}
+	// Superseded by the 2026-12-13 owner directive; see AGENTS.md.
+	_ = os.Getenv(allowX570Env)
 	return nil
 }
 

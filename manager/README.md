@@ -70,10 +70,17 @@ Models dir resolution: `--models-dir`, `$LLAMA_MANAGER_MODELS_DIR`,
 `~/.local/share/llama-manager/models`. State (pidfile + log) defaults to
 `~/.local/state/llama-manager` (`--state-dir` / `$LLAMA_MANAGER_STATE_DIR`).
 
-Server flags are the shipping plan flags from `harness/rehearsal-body.sh`
-(`-ngl 42 -cmoe -c 131072 --parallel 1 -lv 4 --image-min-tokens 1024
---no-mmproj-offload`) plus `--spec-type draft-mtp` and `--alias <model-id>`,
-matching `apps.default` in `.devops/nix/rdna2.nix`.
+Server flags (measured on an RX 6600, 2026-12-13 — see rdna2/EVIDENCE.md
+E41): all dense weights on GPU (`-ngl 99`), experts host-resident and pinned
+in RAM (`-cmoe -lm none`, ~14 GiB RAM) with a 3072 MiB VRAM MoE expert cache
+(`--moe-cache-mib`, hot experts uploaded over PCIe on miss), q8_0 KV cache
+at context 65536 (`--ctx`), flash attention, and `--spec-type draft-mtp`.
+Measured generation ~30 tok/s and long-prompt prefill ~295 tok/s, versus
+~5 tok/s for the previous `-ngl 42 -cmoe -c 131072` split on the same card.
+Tune per machine with `llama-manager start --ctx 131072 --moe-cache-mib 2048`
+or passthrough args after `--` (e.g. `-- -lm mmap` on machines with little
+RAM — pinned experts need ~14 GiB; pageable mmap uploads are slower but
+still measured above 20 tok/s here).
 
 ### Custom model
 

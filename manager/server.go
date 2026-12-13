@@ -127,15 +127,22 @@ func resolveServerBin(cliFlag string) (string, error) {
 	return "", fmt.Errorf("llama-server not found: install with Nix (nix run .#manager or nix profile install .#manager) so the wrapped Vulkan build is wired in, or set LLAMA_SERVER_BIN")
 }
 
-// planFlags are the shipping flags proven by harness/rehearsal-body.sh
-// (PLAN_FLAGS) plus --spec-type draft-mtp (owner directive, same as apps.default).
-func buildServerArgs(model, ple, mmproj, alias, host string, port int, extra []string) []string {
+// buildServerArgs: measured on the RX 6600 (2026-12-13, E41) — the old
+// shipping split (-ngl 42 -cmoe, 131072 f16 KV) measured 5.0 tok/s here.
+// Winner: all dense weights on GPU, experts host-resident but pinned in RAM
+// (-lm none) with a 3072 MiB VRAM MoE cache for hot experts (misses upload
+// over PCIe, cpu-share 0), q8_0 KV cache (frees VRAM for the expert cache),
+// flash attention, MTP speculation. Measured: ~30 tok/s generation,
+// ~295 tok/s long-prompt prefill at context 65536.
+func buildServerArgs(model, ple, mmproj, alias, host string, port, ctxLen, moeCacheMiB int, extra []string) []string {
 	args := []string{"-m", model}
 	if mmproj != "" {
 		args = append(args, "--mmproj", mmproj)
 	}
-	args = append(args, "--no-mmproj-offload", "-ngl", "42", "-cmoe", "-c", "131072",
-		"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024", "--spec-type", "draft-mtp")
+	args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
+		"--moe-cache-mib", strconv.Itoa(moeCacheMiB), "-c", strconv.Itoa(ctxLen),
+		"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024",
+		"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "draft-mtp")
 	if ple != "" {
 		args = append(args, "--ple", ple)
 	}
@@ -178,16 +185,18 @@ func tailFile(path string, n int) string {
 }
 
 type startOptions struct {
-	ServerBin string
-	Model     string // -m path (shard 1 for the default model)
-	Ple       string // --ple path, "" to omit
-	Mmproj    string // --mmproj path, "" to omit
-	Alias     string
-	Host      string
-	Port      int
-	StateDir  string
-	Timeout   time.Duration
-	Extra     []string
+	ServerBin   string
+	Model       string // -m path (shard 1 for the default model)
+	Ple         string // --ple path, "" to omit
+	Mmproj      string // --mmproj path, "" to omit
+	Alias       string
+	Host        string
+	Port        int
+	Context     int
+	MoeCacheMiB int
+	StateDir    string
+	Timeout     time.Duration
+	Extra       []string
 }
 
 // startServer launches llama-server detached (own session, log file), records
@@ -214,7 +223,7 @@ func startServer(ctx context.Context, opts *startOptions) (*pidRecord, error) {
 	}
 	defer func() { _ = lf.Close() }()
 
-	args := buildServerArgs(opts.Model, opts.Ple, opts.Mmproj, opts.Alias, opts.Host, opts.Port, opts.Extra)
+	args := buildServerArgs(opts.Model, opts.Ple, opts.Mmproj, opts.Alias, opts.Host, opts.Port, opts.Context, opts.MoeCacheMiB, opts.Extra)
 	cmd := exec.Command(opts.ServerBin, args...) //nolint:gosec // binary is operator-configured (flag/env/Nix wrapper); args are built in code
 	cmd.Stdout = lf
 	cmd.Stderr = lf

@@ -22,9 +22,9 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 > now **Flint** (~34–35 tok/s measured, adapted recipe: cpu-share 0,
 > cache 4096 MiB). Inkling 2 Mini was tried and removed (17.5 tok/s
 > measured, looped compute-bound without MTP): do not retry it, see
-> `rdna2/MODELLI.md`. The sections below describe the Qwen4
+> `rdna2/MODELS.md`. The sections below describe the Qwen4
 > configuration in detail (still valid for the two Qwen4 presets);
-> model scores and comparisons live in `rdna2/MODELLI.md`.
+> model scores and comparisons live in `rdna2/MODELS.md`.
 
 ## 1. The model
 
@@ -226,7 +226,7 @@ Operational notes:
 
 - Tag `llama-manager-v0.1.0` on main; multi-model catalog with Flint
   as default preset (E43). Inkling 2 Mini tried and removed (17.5 tok/s,
-  looped compute-bound without MTP — documented in MODELLI.md as rejected).
+  looped compute-bound without MTP — documented in MODELS.md as rejected).
 - Server **running** via `llama-manager start` (Flint, :8080, healthy).
   Stop/start cycle verified on the real model (E42).
 - Full evidence: `rdna2/EVIDENCE.md` E37–E44. Historical numbers from

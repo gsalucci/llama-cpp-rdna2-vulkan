@@ -139,7 +139,7 @@ embeddings, vision tower/mmproj.
   domains survive by construction through calibration), for offline or
   supervised use, not as the main agent.
 - The operating shortlist remains **Qwen4 / Flint** (~3B active; Inkling
-  2 Mini discarded after a local trial at 17.5 tok/s, see MODELLI.md):
+  2 Mini discarded after a local trial at 17.5 tok/s, see MODELS.md):
   it is the class that exceeds 20 tok/s on this machine with margin.
 
 Sources: HF cards (API `?blobs=true` for sizes), vLLM/Red Hat REAP

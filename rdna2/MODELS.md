@@ -259,6 +259,47 @@ parameters, but **not active ones per token**: the router keeps picking
 - **Discarded after a local trial: Inkling 2 Mini** — 17.5 tok/s measured
   (looped compute-bound, no MTP): do not retry on this GPU.
 
+## Theoretical limit & untried levers (search 2026-12-16)
+
+Question: have we hit the hardware ceiling with the shortlist models, or
+is more tok/s available on this RX 6600? (A dedicated research subagent
+returned without sources — its tool session had no fetch access — so the
+search was re-run directly against primary sources; numbers below are
+ours unless cited.)
+
+Bandwidth ceilings (projections from measured sizes):
+- VRAM weight traffic at IQ2-class (~0.29–0.32 B/active-param): ~3B active
+  ≈ ~0.9–1.0 GB/token → VRAM ceiling ~230 tok/s. PCIe miss path: measured
+  cache stats on the running Flint server: decode hit rate 81.7%
+  (60,560 hits / 13,552 misses), total miss upload 14.7 GB over the
+  session ≈ 0.3 MB/token → ~10 µs/token at 32 GB/s. Neither caps 40 tok/s.
+- Measured steady state is 33–35 tok/s (28–30 ms/token) vs ~18–20 ms/token
+  of pure VRAM traffic → remaining ~10 ms/token is dispatch/sync overhead
+  (~300+ graph nodes/token) and cache management. Conclusion: we are
+  overhead-bound, not bandwidth-bound; 40 tok/s needs that overhead cut
+  by ~15%, which no flag tested so far achieves.
+
+Tested levers beyond the tuned defaults (all measured, E43 sweep):
+- `--spec-draft-n-max 2/1` (Qwen4 MTP): 32.4 / 31.2 tok/s vs 34.1 uncapped
+  — neutral-negative here (the +15% reported on a 3060 Ti/CUDA build
+  does not transfer). The flag already exists in our pin
+  (`common/arg.cpp:4223`).
+- `--spec-ngram-map-k-size-n 2` (Flint): 14.7 tok/s — that knob is n-gram
+  context size, not a draft cap; setting it destroys lookup quality.
+  Do not use it as a cap.
+- Threads 4/6/16, poll 100, ubatch variants, KV q4: all neutral-to-negative
+  vs defaults (details in the E43 sweep tables).
+
+Remaining lever of unknown gain: **upstream bump**. llama.cpp releases
+reach b13358 (2026-12-15) vs our pinned b13083 — 275 builds. No missing
+flag there (spec-draft-n-max already in our tree), but MoE-cache/Vulkan
+fixes land frequently; expected gain unquantified, cost = rebase the
+2 fork C++ files and re-run the gates (flake check + rehearsal class).
+
+Models: no newer/better-fitting candidate found in this pass — Flint
+v1.1 remains the latest Flint release; Qwen4 remains the newest
+35B-class Qwen MoE. The shortlist above stands.
+
 Sources: HF cards (API `?blobs=true` for sizes), benchlm.ai (paired
 comparisons), omidsaffari.com (Qwen4), holon.run (local agentic suite),
 datastudios/orcarouter (Qwen4 vs Qwen3.6), vdf.ai and

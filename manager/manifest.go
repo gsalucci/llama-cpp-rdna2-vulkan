@@ -25,14 +25,11 @@ const (
 	mmprojName   = "mmproj-Qwen4-35B-A3B-BF16.gguf"
 	defaultAlias = "qwen4-35b-a3b"
 
-	archQwen4   = "qwen4"
-	archFlint   = "flint"
-	archInkling = "inkling"
+	archQwen4 = "qwen4"
+	archFlint = "flint"
 
-	ukisaiMmprojName  = "mmproj-BF16.gguf"
-	inklingModelName  = "Swift-Inkling-2-Mini-IQ2_XXS.gguf"
-	inklingMmprojName = "mmproj-Swift-Inkling-2-Mini-BF16.gguf"
-	flintModelName    = "flint-v1.1-UD-IQ2_XXS.gguf"
+	ukisaiMmprojName = "mmproj-BF16.gguf"
+	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
 )
 
 type modelFile struct {
@@ -46,7 +43,7 @@ type modelFile struct {
 type modelPreset struct {
 	ID       string
 	Display  string // human name (OpenCode model display)
-	Arch     string // "qwen4" | "flint" | "inkling" — selects server flags
+	Arch     string // "qwen4" | "flint" — selects server flags
 	Alias    string // model id served at /v1/models (OpenCode model key)
 	BaseURL  string // HF resolve base for Remote paths
 	Files    []modelFile
@@ -87,18 +84,6 @@ var modelCatalog = []modelPreset{
 				SHA256: "1cc9c43b7d4eaa61d72849cd96ea6c9d3728ddaf4b021ef5cb5a0afe010e013c", Size: 902822016},
 		},
 		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 65536, MoeCache: 3072,
-	},
-	{
-		ID: "ukisai-inkling-iq2xxs", Display: "Swift-Inkling-2-Mini IQ2_XXS (Vulkan)", Arch: archInkling,
-		Alias:   "inkling-2-mini",
-		BaseURL: "https://huggingface.co/ukisai/Swift-Inkling-2-Mini-GGUF/resolve/main",
-		Files: []modelFile{
-			{Remote: inklingModelName, Name: inklingModelName,
-				SHA256: "a152f3b3a25d2dd2ed9af99e53fc904197635fc5be70c36e4c1ad887790d45db", Size: 10318961472},
-			{Remote: inklingMmprojName, Name: inklingMmprojName,
-				SHA256: "9af5a3020bf3744040c7d9e90eb1e87c7d17f238c26b6624251349b888163c46", Size: 641806112},
-		},
-		Main: inklingModelName, Mmproj: inklingMmprojName, Ctx: 65536, MoeCache: 4096,
 	},
 	{
 		ID: "unsloth-flint-iq2xxs", Display: "Flint-v1.1 IQ2_XXS (Vulkan)", Arch: archFlint,

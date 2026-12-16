@@ -45,15 +45,6 @@ func TestBuildServerArgsFlint(t *testing.T) {
 	}
 }
 
-func TestBuildServerArgsInkling(t *testing.T) {
-	args := buildServerArgs(&startOptions{Arch: archInkling, Model: "/m/ink.gguf", Mmproj: "/m/ink-mmproj.gguf", Alias: "inkling-2-mini", Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 4096})
-	joined := strings.Join(args, " ")
-	want := "-m /m/ink.gguf --mmproj /m/ink-mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 4096 -c 65536 --parallel 1 -lv 4 -ub 64 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type none --alias inkling-2-mini --host 127.0.0.1 --port 8080"
-	if joined != want {
-		t.Fatalf("inkling args mismatch:\n got: %s\nwant: %s", joined, want)
-	}
-}
-
 func TestBuildServerArgsNoOptionalFiles(t *testing.T) {
 	args := buildServerArgs(&startOptions{Model: "/m/custom.gguf", Alias: "custom", Host: "0.0.0.0", Port: 9999, Context: 32768})
 	joined := strings.Join(args, " ")

@@ -19,8 +19,9 @@ Obiettivo: ≥20 tok/s in generazione + prefill rapido, qualità agentica
 
 ## Scelta (owner, 2026-12-13)
 
-I candidati finali sono tre: **Qwen4-35B-A3B**, **Inkling 2 Mini**,
-**Flint 40B-A2.5B**. Tutti gli altri modelli in questo documento restano
+I candidati finali sono due: **Qwen4-35B-A3B** e **Flint 40B-A2.5B**
+(Inkling 2 Mini rimosso dalla rosa il 2026-12-16: misurato a 17.5 tok/s
+in casa, compute-bound looped senza MTP — vedi EVIDENCE). Tutti gli altri modelli in questo documento restano
 documentati per confronto ma sono fuori dalla rosa. Prossimo passo
 valutato: expert pruning mirato al coding/agentico (sezione dedicata sotto).
 
@@ -57,20 +58,6 @@ valutato: expert pruning mirato al coding/agentico (sezione dedicata sotto).
   · UD-Q4_K_XL 36.2 GB (usato da holon.run su 24GB/64GB, fuori portata RAM qui)
 
 ## Altri candidati, in rapporto alle ancore
-
-### Inkling 2 Mini (Thinking Machines) — il più interessante dei "nuovi"
-
-- 26.4B totali / 3.4B attivi (~5.4B effettivi col looping), architettura
-  looped-MoE: **supporto presente nel nostro build** (LLM_ARCH_INKLING2/LOOP)
-- Score: Terminal-Bench 2.1 **71.6%** (harness pi; Qwen3.8-27B: 73.0 nella
-  stessa tabella), DeepSWE v1.1 **48.2%** (vs Qwen3.8-27B 42.2)
-  → TB 2.1 molto sopra Flint (54.9) e Qwen4 (70.11 in tabella ukisai-Swift,
-  harness diverso: confronto indicativo, non stretto)
-- GGUF: ISTA GSQ-RCO IQ3_XXS **10.6 GB**, IQ3_S 11.4 GB; Unsloth UD-Q4_K_M 16.6 GB
-- Fit: RAM e VRAM comodissimi (è il più piccolo della lista seria);
-  velocità attesa in classe Qwen4 (proiezione). Da verificare in locale:
-  supporto tool-calling/template nel nostro build e qualità reale su
-  task di terminale (i 71.6% sono dell'harness "pi", non OpenCode)
 
 ### GLM-4.7-Flash (Z.ai, gen 2026)
 
@@ -181,7 +168,6 @@ della cache. È già stato fatto da altri, con tre livelli di disponibilità:
   abliterate amatoriali "Pruned-Abliterated", scopo diverso: rimuovere
   filtri, non ottimizzare velocità/qualità coding)
 - **Flint 40B-A2.5B**: nessuna variante pruned trovata
-- **Inkling 2 Mini**: nessuna variante pruned trovata
 
 ### Fattibilità in casa (se si decide di farlo)
 
@@ -238,12 +224,9 @@ su quelli tenuti, e il traffico minimo per token resta
 2. **Qwen4-35B-A3B in Q4 (K_M/XL)** — aggiornamento qualità dello stesso
    modello già integrato; Q4_K_M da misurare in casa prima di sostituire
    il default IQ3 (RAM pinnata ~27 GB: stretta ma con precedenti su 8GB).
-3. **Inkling 2 Mini GSQ-RCO IQ3/Q4** — il "non comune" più promettente:
-   TB 2.1 71.6% pubblicato, 10.6–16.6 GB, architettura supportata;
-   manca una prova d'uso con OpenCode/llama.cpp su hardware consumer.
-4. **GLM-4.7-Flash / Qwen3.6-35B-A3B Q4_K_M** — alternative solide e comode
+3. **GLM-4.7-Flash / Qwen3.6-35B-A3B Q4_K_M** — alternative solide e comode
    in RAM, sotto le ancore sui punteggi appaiati disponibili.
-5. **Attuale Qwen4 IQ3_XXS** — resta il più veloce misurato in casa
+4. **Attuale Qwen4 IQ3_XXS** — resta il più veloce misurato in casa
    (30 tok/s) e il più leggero; è il default finché una delle sopra
    non viene misurata migliore in velocità+qualità sui nostri task.
 

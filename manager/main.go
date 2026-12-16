@@ -43,7 +43,7 @@ examples:
   llama-manager models
   llama-manager download --preset unsloth-flint-iq2xxs
   llama-manager download --all
-  llama-manager start --preset ukisai-inkling-iq2xxs   # http://127.0.0.1:8080/v1
+  llama-manager start --preset ista-qwen4-iq2s   # http://127.0.0.1:8080/v1
   llama-manager start --host 0.0.0.0        # reachable from other machines
   llama-manager start -- --api-key SECRET   # extra args after -- go to llama-server
   llama-manager stop

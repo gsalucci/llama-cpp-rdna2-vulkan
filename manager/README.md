@@ -69,7 +69,6 @@ files. Each preset downloads into `<models-dir>/<preset-id>/`:
 | `unsloth-flint-iq2xxs` (default) | flint | Flint-v1.1 UD-IQ2_XXS (single file) | 11.1 GiB |
 | `ista-qwen4-iq2s` | qwen4 | ISTA IQ2_S shard1 + n-gram Q8 (`--ple`) + mmproj | 33.6 GiB |
 | `ukisai-qwen4-iq2xxs` | qwen4 | Swift IQ2_XXS split shards + mmproj | 22.6 GiB |
-| `ukisai-inkling-iq2xxs` | inkling | Swift-Inkling-2-Mini IQ2_XXS + mmproj | 10.2 GiB |
 
 Models dir resolution: `--models-dir`, `$LLAMA_MANAGER_MODELS_DIR`,
 `/cache/models` when `/cache` exists (Medion boxes persist it), else
@@ -84,10 +83,7 @@ context 65536, `--spec-type draft-mtp` (~33–34 tok/s measured; the former
 IQ3_XXS preset measured ~30). flint: `-ncmoe 49`, cache 4096 MiB,
 cpu-share 0 (all misses uploaded — the recipe's 0.95 measured 2× slower
 here), f16 KV, ngram-map-k speculation (~35 tok/s short, ~34 long-gen,
-340 tok/s long prefill). inkling: cache 4096 MiB at `-ub 64` (the looped
-graph otherwise reserves a multi-GiB compute buffer), q8_0 KV, no
-speculation — the arch has no MTP layers and plateaus at ~17.5 tok/s on
-this GPU; it is included for quality comparison, not speed.
+340 tok/s long prefill).
 Tune per machine with `llama-manager start --ctx 131072 --moe-cache-mib 2048`
 or passthrough args after `--` (e.g. `-- -lm mmap` on machines with little
 RAM — pinned experts need ~14–27 GiB depending on preset).

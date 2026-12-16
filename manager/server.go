@@ -152,15 +152,6 @@ func buildServerArgs(opts *startOptions) []string {
 			"-c", strconv.Itoa(opts.Context), "--parallel", "1", "-lv", "4",
 			"-fa", "1", "-ctk", "f16", "-ctv", "f16",
 			"--spec-type", "ngram-map-k", "--fit", "off")
-	case archInkling:
-		// Measured (E43): the looped graph reserves a multi-GB compute
-		// buffer at the default ubatch 512; -ub 64 shrinks it enough to
-		// keep the expert cache resident. No MTP layers in this arch
-		// (draft-mtp fails to load), ngram speculation measured neutral.
-		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
-			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
-			"--parallel", "1", "-lv", "4", "-ub", "64",
-			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "none")
 	default: // "qwen4" and custom models
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
@@ -210,7 +201,7 @@ func tailFile(path string, n int) string {
 
 type startOptions struct {
 	ServerBin   string
-	Arch        string // "qwen4" (default) | "flint" | "inkling"
+	Arch        string // "qwen4" (default) | "flint"
 	Preset      string // catalog preset id ("" for custom --model)
 	Model       string // -m path (shard 1 for split models)
 	Ple         string // --ple path, "" to omit

@@ -32,6 +32,8 @@ const (
 	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
 	tielModelName    = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
 	trinityModelName = "Trinity-Mini-Q4_K_M.gguf"
+	lingModelName    = "Ling-mini-2.0-Q4_K_M.gguf"
+	archGeneric      = "generic"
 )
 
 type modelFile struct {
@@ -118,6 +120,19 @@ var modelCatalog = []modelPreset{
 				SHA256: "7c2f0f2991923c21baee495340b79feb2a124b1c93b57dea0652f8aa27ba08e8", Size: 15935808352},
 		},
 		Main: trinityModelName, Ctx: 65536, MoeCache: 3072,
+	},
+	{
+		// The fast "small" model (E50): 16B total / 1.4B active MoE,
+		// measured 68-70 tok/s on the RX 6600. No MTP head -> generic flags.
+		// Trained context is 32768.
+		ID: "ling-mini-q4km", Display: "Ling-mini-2.0 Q4_K_M (Vulkan)", Arch: archGeneric,
+		Alias:   "ling-mini-2.0",
+		BaseURL: "https://huggingface.co/inclusionAI/Ling-mini-2.0-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: lingModelName, Name: lingModelName,
+				SHA256: "ebdd2df3bf18c5acd8537b8af5ad42253078ddd6ae49eed040376e9e9e0c1016", Size: 9911575072},
+		},
+		Main: lingModelName, Ctx: 32768, MoeCache: 4096,
 	},
 }
 

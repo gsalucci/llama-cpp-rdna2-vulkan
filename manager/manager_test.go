@@ -22,7 +22,7 @@ func hashOf(b []byte) string {
 }
 
 func TestBuildServerArgsPlanFlags(t *testing.T) {
-	args := buildServerArgs(&startOptions{Model: "/m/shard1.gguf", Ple: "/m/shard2.gguf", Mmproj: "/m/mmproj.gguf", Alias: defaultAlias, Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072, Extra: []string{"--api-key", "x"}})
+	args := buildServerArgs(&startOptions{Arch: archQwen4, Model: "/m/shard1.gguf", Ple: "/m/shard2.gguf", Mmproj: "/m/mmproj.gguf", Alias: defaultAlias, Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072, Extra: []string{"--api-key", "x"}})
 	joined := strings.Join(args, " ")
 	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 65536 --parallel 1 -lv 4 --image-min-tokens 1024 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp --ple /m/shard2.gguf --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
 	if joined != want {
@@ -54,6 +54,10 @@ func TestBuildServerArgsNoOptionalFiles(t *testing.T) {
 	}
 	if !strings.Contains(joined, "-m /m/custom.gguf") {
 		t.Fatalf("missing model: %s", joined)
+	}
+	// Generic/custom models must not assume an MTP head.
+	if strings.Contains(joined, "draft-mtp") {
+		t.Fatalf("generic model must not enable MTP speculation: %s", joined)
 	}
 }
 

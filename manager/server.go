@@ -152,11 +152,19 @@ func buildServerArgs(opts *startOptions) []string {
 			"-c", strconv.Itoa(opts.Context), "--parallel", "1", "-lv", "4",
 			"-fa", "1", "-ctk", "f16", "-ctv", "f16",
 			"--spec-type", "ngram-map-k", "--fit", "off")
-	default: // "qwen4" and custom models
+	case archQwen4:
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
 			"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024",
 			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "draft-mtp")
+		if opts.Ple != "" {
+			args = append(args, "--ple", opts.Ple)
+		}
+	default: // "generic" and custom models: no MTP assumption
+		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4",
+			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "none")
 		if opts.Ple != "" {
 			args = append(args, "--ple", opts.Ple)
 		}

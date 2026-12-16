@@ -20,8 +20,8 @@ Obiettivo: ≥20 tok/s in generazione + prefill rapido, qualità agentica
 ## Scelta (owner, 2026-12-13)
 
 I candidati finali sono due: **Qwen4-35B-A3B** e **Flint 40B-A2.5B**
-(Inkling 2 Mini rimosso dalla rosa il 2026-12-16: misurato a 17.5 tok/s
-in casa, compute-bound looped senza MTP — vedi EVIDENCE). Tutti gli altri modelli in questo documento restano
+(Inkling 2 Mini provato e scartato il 2026-12-16, misurato a 17.5 tok/s
+in casa: sezione dedicata sotto ed EVIDENCE E43). Tutti gli altri modelli in questo documento restano
 documentati per confronto ma sono fuori dalla rosa. Prossimo passo
 valutato: expert pruning mirato al coding/agentico (sezione dedicata sotto).
 
@@ -58,6 +58,23 @@ valutato: expert pruning mirato al coding/agentico (sezione dedicata sotto).
   · UD-Q4_K_XL 36.2 GB (usato da holon.run su 24GB/64GB, fuori portata RAM qui)
 
 ## Altri candidati, in rapporto alle ancore
+
+### Inkling 2 Mini (Thinking Machines) — PROVATO E SCARTATO (2026-12-16)
+
+- 26.4B totali / 3.4B attivi (~5.4B effettivi col looping), architettura
+  looped-MoE, supporto nel nostro build (LLM_ARCH_INKLING2/LOOP)
+- Score pubblicati: Terminal-Bench 2.1 **71.6%** (harness pi; Qwen3.8-27B:
+  73.0 nella stessa tabella), DeepSWE v1.1 **48.2%** (vs Qwen3.8-27B 42.2);
+  harness diverso da OpenCode, confronto indicativo
+- GGUF: ISTA GSQ-RCO IQ3_XXS 10.6 GB; ukisai Swift IQ2_XXS 10.3 GB
+- **Misurato in casa (E43): plateau ~17.5 tok/s** in ogni configurazione
+  (full-offload 13.9, cache+lmnone 17.0, ub32/cache4096 17.5, ngram 17.4;
+  longgen 17.8; prefill lungo 37 tok/s). Niente layer MTP
+  (`--spec-type draft-mtp` non si carica). Il grafo loopato riserva
+  4.5 GB di compute buffer a ubatch 512 e resta compute/dispatch-bound:
+  il collo è strutturale (looping), non tuning.
+- Verdetto: rimosso da catalogo, codice e disco il 2026-12-16.
+  **Non riprovare su questa GPU** finché non cambia l'hardware o l'engine.
 
 ### GLM-4.7-Flash (Z.ai, gen 2026)
 
@@ -226,9 +243,11 @@ su quelli tenuti, e il traffico minimo per token resta
    il default IQ3 (RAM pinnata ~27 GB: stretta ma con precedenti su 8GB).
 3. **GLM-4.7-Flash / Qwen3.6-35B-A3B Q4_K_M** — alternative solide e comode
    in RAM, sotto le ancore sui punteggi appaiati disponibili.
-4. **Attuale Qwen4 IQ3_XXS** — resta il più veloce misurato in casa
-   (30 tok/s) e il più leggero; è il default finché una delle sopra
-   non viene misurata migliore in velocità+qualità sui nostri task.
+4. **Attuale Qwen4 IQ3_XXS** — storico: sostituito dai preset IQ2 in E43
+   (30 tok/s misurati all'epoca, default finché non misurata migliore
+   una delle sopra in velocità+qualità sui nostri task).
+- **Scartato dopo prova locale: Inkling 2 Mini** — 17.5 tok/s misurati
+  (compute-bound looped, niente MTP): non riprovare su questa GPU.
 
 Fonti: schede HF (API `?blobs=true` per le dimensioni), benchlm.ai
 (confronti appaiati), omidsaffari.com (Qwen4), holon.run (suite agentica

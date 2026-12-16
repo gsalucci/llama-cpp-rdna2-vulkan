@@ -135,7 +135,8 @@ embedding, vision tower/mmproj.
   degradato). Fa invece senso come **modello specialista di dominio**
   (i suoi domini primari sopravvivono per costruzione alla calibrazione),
   da usare offline o con supervisione, non come agente principale.
-- La rosa operativa resta **Qwen4 / Flint** (~3B attivi):
+- La rosa operativa resta **Qwen4 / Flint** (~3B attivi; Inkling 2 Mini
+  scartato dopo prova locale a 17.5 tok/s, vedi MODELLI.md):
   è la classe che su questa macchina supera i 20 tok/s con margine.
 
 Fonti: schede HF (API `?blobs=true` per le dimensioni), ablazione REAP

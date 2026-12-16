@@ -19,7 +19,9 @@ mai misurata prima d'ora) restano in `rdna2/EVIDENCE.md` (E30/E32/E37–E42).
 > (preset `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`,
 > `unsloth-flint-iq2xxs`), tutti a compressione Q2. Il default ora è
 > **Flint** (~34–35 tok/s misurati, ricetta adattata: cpu-share 0, cache
-> 4096 MiB). Le sezioni seguenti descrivono in dettaglio la configurazione
+> 4096 MiB). Inkling 2 Mini è stato provato e rimosso (17.5 tok/s
+> misurati, looped compute-bound senza MTP): non riprovare, vedi
+> `rdna2/MODELLI.md`. Le sezioni seguenti descrivono in dettaglio la configurazione
 > Qwen4 (ancora valida per i due preset Qwen4); punteggi e confronti tra
 > modelli in `rdna2/MODELLI.md`.
 

@@ -253,43 +253,66 @@ on Linux/coding/agentic work. No downloads were made for this scan.
 ### Gemma 4 26B A4B (Google) — viable third preset candidate
 
 - 26B total / 4B active MoE, multimodal; **supported in our pinned build**
-  (LLM_ARCH_GEMMA4, src/llama-arch.cpp)
+  (LLM_ARCH_GEMMA4 + GEMMA4_ASSISTANT draft arch, src/llama-arch.cpp;
+  `--spec-draft-model` also present in the pin, so the 0.5 GB MTP
+  assistant draft file in the Unsloth repo is usable)
 - Scores: Terminal-Bench 2.0 **42.9%** (independent gist comparison:
   Qwen3.6-27B dense 59.3, Qwen3.6-35B-A3B 51.5 in the same table — below
   both Qwen MoEs); LiveCodeBench v6 **77.1%** (Unsloth card)
 - GGUF (Unsloth): UD-IQ2_XXS **9.9 GB** single file, UD-Q2_K_XL 10.5 GB,
-  Q4_K_M not listed in smallest (Q4_0 ~15.6 GB per community guides);
-  a separate 0.5 GB MTP draft file exists in the repo
-- Fit: experts at IQ2 ≈ 8 GB pinned — comfortable; active traffic
-  ~4B params ≈ 1.2 GB/token at IQ2 → estimated 25–35 tok/s class
-  (projection, unmeasured here). Mixed community reports on local
-  quality (one strongly negative Reddit report on UD-Q4_K_M).
+  Q4_K_M not listed in smallest (Q4_0 ~15.6 GB per community guides)
+- Published consumer-GPU speeds: RTX 3050 8GB (192 GB/s): **33.7 tok/s**
+  generation with drafter at 0 context, decaying to 19.3 tok/s at 98k
+  context (dev.to long-context test); RTX 4060 8GB: ~25 tok/s decode at
+  64k (community report). Our RX 6600 (224 GB/s) sits between those two
+  cards → estimated **~28–36 tok/s short-context** (projection from
+  published measurements, not measured here): same class as Flint/Qwen4,
+  not clearly faster — 4B active is 33–60% more traffic/token than
+  Qwen4/Flint, partly compensated by the small file (more VRAM-resident).
+  Mixed community reports on local quality (one strongly negative
+  Reddit report on UD-Q4_K_M).
 - Verdict: plausible third preset if a Google-family option is wanted;
   below Qwen4 on TB 2.0, above on LCB. Needs a local bench before adoption.
 
 ### Tiel-Coder-35B-A3B (community fine-tune of Ornith-1.5)
 
-- 35B total / 3B active class (Ornith-1.5 base, peculiar-ragdoll)
-- Claims: author reports parity with "Opus 4.6 medium" on their own
-  real-life SWE bench; Reddit reports are mixed. **Author's own warning:
-  the 2-bit quant "gives up real ability, and struggles with agentic
-  coding"** — minimum sensible quant is UD-IQ3_XXS (13.6 GB) or Q3_K_XL (17.2 GB);
-  UD-Q2_K_XL is 12.7 GB
-- Format risk: GGUF-MTP repo built for a TurboQuant llama.cpp fork;
-  base arch support in our pin unverified (no "ornith" arch string in
-  src/llama-arch.cpp — likely a Qwen-MoE reuse, to verify before any test)
-- Fit: IQ3 experts ~11 GB pinned — comfortable. Quality claims are
-  single-source and unverified here.
-- Verdict: experimental only; do not adopt without independent scores
-  and a local arch-support check.
+- 35B total / 3B active class (Ornith-1.5 base by peculiar-ragdoll;
+  arch reuse is QWEN35MOE, present in our pin — `src/models/qwen35moe.cpp`;
+  the GGUF-MTP files include an MTP head like Qwen4's)
+- Base-model scores (Ornith-1.5 card via MindStudio summary):
+  SWE-bench Verified **79** (Qwen3.6-35B: 73.4), Terminal-Bench 2.1
+  (Terminus-2) **67.8** (Qwen3.6-35B: 52.5; Gemma 4 31B: 42.1),
+  SWE-bench Pro 59.6. On the same chassis class as Qwen4 (35B/3B),
+  Ornith-1.5 is the strongest published base we found for terminal/agentic work.
+- Tiel fine-tune (author's local SWE-bench-Live, 25 tasks): solves 12
+  at 8.6 min/attempt vs stock Qwen3.6-35B-A3B 8 at 5.5 min and
+  Qwen3.8-27B dense 16 at 50.2 min; author claims +4 tasks over
+  Ornith-1.5 itself. Small-sample, single-author evidence; an
+  independent write-up argues most of the gain is prompt/template
+  engineering ("the only new weight is a prompt").
+- GGUF (peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP): UD-Q2_K_XL 12.7 GB
+  (**author's own warning: 2-bit "gives up real ability, and struggles
+  with agentic coding"** — do not use below IQ3), UD-IQ3_XXS 13.6 GB,
+  UD-IQ3_S 14.1 GB, UD-Q3_K_XL 17.2 GB, UD-IQ4_XS 18.1 GB
+- Fit: IQ3 experts ~11 GB pinned — comfortable; speed class = Qwen4
+  (same chassis, est. ~30–36 tok/s here, projection)
+- Verdict: the most interesting untested candidate. Needs a local
+  bench (speed + known-answer/coding smoke) before any adoption;
+  arch support is present, format is standard GGUF-MTP.
 
 ### Trinity Mini (Arcee AI)
 
-- ~26B total / ~3B active MoE (official arcee-ai GGUFs)
-- GGUF: IQ2_XXS **6.6 GB**, IQ2_S 7.6 GB, Q2_K 9.4 GB — smallest in class
+- 26B total / 3B active MoE (128 routed experts, top-8, +1 shared;
+  arch afmoe — **supported in our pinned build**, LLM_ARCH_AFMOE),
+  128k context, trained on 10T tokens (Datology partnership), tuned for
+  reasoning (official GGUF card: "similar total token count to
+  competitive instruction-tuned models")
+- GGUF (arcee-ai official): IQ2_XXS **6.6 GB**, IQ2_S 7.6 GB,
+  IQ2_M 8.5 GB, Q2_K 9.4 GB — smallest suitable model in this survey
 - No published Terminal-Bench/SWE-bench scores found in this pass:
   quality unverified. Listed for completeness; not a candidate until
-  scored evidence exists.
+  scored evidence exists. Its size class (26B/3B) matches Qwen4/Flint,
+  so speed would be in the same band if quality scores ever appear.
 
 ### Synthesis for our hardware
 

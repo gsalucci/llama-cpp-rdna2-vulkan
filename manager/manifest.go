@@ -13,17 +13,26 @@ import (
 	"sync"
 )
 
-// Model manifest: the IQ3_XXS build, its n-gram shard (served by llama-server
-// as --ple) and the vision projector. Values copied from harness/fetch-model.sh
-// (HF API metadata, 2026-12-09); huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
-// is the only download source (MISSION.md download allowlist).
-const defaultHFBase = "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main"
-
+// Model catalog: downloadable presets, one per model+quantization+arch.
+// Sizes and SHA-256 come from HF API metadata (blobs=true), recorded
+// 2026-12-15. The ISTA preset's n-gram and mmproj companions keep the
+// values from harness/fetch-model.sh (verified there); its IQ2_S shard
+// replaces the former IQ3_XXS default (owner decision 2026-12-15:
+// Q2-class maximum compression across all presets).
 const (
-	shard1Name   = "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"
+	shard1Name   = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf"
 	shard2Name   = "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf"
 	mmprojName   = "mmproj-Qwen4-35B-A3B-BF16.gguf"
 	defaultAlias = "qwen4-35b-a3b"
+
+	archQwen4   = "qwen4"
+	archFlint   = "flint"
+	archInkling = "inkling"
+
+	ukisaiMmprojName  = "mmproj-BF16.gguf"
+	inklingModelName  = "Swift-Inkling-2-Mini-IQ2_XXS.gguf"
+	inklingMmprojName = "mmproj-Swift-Inkling-2-Mini-BF16.gguf"
+	flintModelName    = "flint-v1.1-UD-IQ2_XXS.gguf"
 )
 
 type modelFile struct {
@@ -33,25 +42,105 @@ type modelFile struct {
 	Size   int64
 }
 
-var modelManifest = []modelFile{
+// modelPreset is one downloadable model choice.
+type modelPreset struct {
+	ID       string
+	Display  string // human name (OpenCode model display)
+	Arch     string // "qwen4" | "flint" | "inkling" — selects server flags
+	Alias    string // model id served at /v1/models (OpenCode model key)
+	BaseURL  string // HF resolve base for Remote paths
+	Files    []modelFile
+	Main     string // local Name passed as -m
+	Ple      string // local Name passed as --ple ("" = none)
+	Mmproj   string // local Name passed as --mmproj ("" = none)
+	Ctx      int    // default context tokens
+	MoeCache int    // default MoE expert cache MiB
+}
+
+const defaultPresetID = "unsloth-flint-iq2xxs"
+
+var modelCatalog = []modelPreset{
 	{
-		Remote: "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
-		Name:   shard1Name,
-		SHA256: "6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033",
-		Size:   15537914144,
+		ID: "ista-qwen4-iq2s", Display: "Qwen4-35B-A3B IQ2_S (Vulkan)", Arch: archQwen4,
+		Alias:   defaultAlias,
+		BaseURL: "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf", Name: shard1Name,
+				SHA256: "d7d93422aa6c6dc9b98aec2e641f4d623c01345e51a7252056694c794e09af11", Size: 13386391840},
+			{Remote: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf", Name: shard2Name,
+				SHA256: "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e", Size: 21760487616},
+			{Remote: "mmproj-Qwen4-35B-A3B-BF16.gguf", Name: mmprojName,
+				SHA256: "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a", Size: 902822048},
+		},
+		Main: shard1Name, Ple: shard2Name, Mmproj: mmprojName, Ctx: 65536, MoeCache: 3072,
 	},
 	{
-		Remote: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf",
-		Name:   shard2Name,
-		SHA256: "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e",
-		Size:   21760487616,
+		ID: "ukisai-qwen4-iq2xxs", Display: "Swift-Qwen4-35B-A3B IQ2_XXS (Vulkan)", Arch: archQwen4,
+		Alias:   defaultAlias,
+		BaseURL: "https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: "IQ2_XXS/Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Name: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf",
+				SHA256: "974eca695be98d42b9614b0d212885faa7fbc244a17bce61581764d949259d44", Size: 11876524000},
+			{Remote: "IQ2_XXS/Swift-Qwen4-35B-A3B-IQ2_XXS-00002-of-00002.gguf", Name: "Swift-Qwen4-35B-A3B-IQ2_XXS-00002-of-00002.gguf",
+				SHA256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", Size: 11520258240},
+			{Remote: ukisaiMmprojName, Name: ukisaiMmprojName,
+				SHA256: "1cc9c43b7d4eaa61d72849cd96ea6c9d3728ddaf4b021ef5cb5a0afe010e013c", Size: 902822016},
+		},
+		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 65536, MoeCache: 3072,
 	},
 	{
-		Remote: "mmproj-Qwen4-35B-A3B-BF16.gguf",
-		Name:   mmprojName,
-		SHA256: "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a",
-		Size:   902822048,
+		ID: "ukisai-inkling-iq2xxs", Display: "Swift-Inkling-2-Mini IQ2_XXS (Vulkan)", Arch: archInkling,
+		Alias:   "inkling-2-mini",
+		BaseURL: "https://huggingface.co/ukisai/Swift-Inkling-2-Mini-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: inklingModelName, Name: inklingModelName,
+				SHA256: "a152f3b3a25d2dd2ed9af99e53fc904197635fc5be70c36e4c1ad887790d45db", Size: 10318961472},
+			{Remote: inklingMmprojName, Name: inklingMmprojName,
+				SHA256: "9af5a3020bf3744040c7d9e90eb1e87c7d17f238c26b6624251349b888163c46", Size: 641806112},
+		},
+		Main: inklingModelName, Mmproj: inklingMmprojName, Ctx: 65536, MoeCache: 4096,
 	},
+	{
+		ID: "unsloth-flint-iq2xxs", Display: "Flint-v1.1 IQ2_XXS (Vulkan)", Arch: archFlint,
+		Alias:   "flint-40b",
+		BaseURL: "https://huggingface.co/unsloth/flint-v1.1-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: flintModelName, Name: flintModelName,
+				SHA256: "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd", Size: 11904874240},
+		},
+		Main: flintModelName, Ctx: 65536, MoeCache: 4096,
+	},
+}
+
+func presetByID(id string) (*modelPreset, error) {
+	for i := range modelCatalog {
+		if modelCatalog[i].ID == id {
+			return &modelCatalog[i], nil
+		}
+	}
+	return nil, fmt.Errorf("unknown preset %q (see `llama-manager models`)", id)
+}
+
+func (p *modelPreset) totalSize() int64 {
+	var n int64
+	for _, f := range p.Files {
+		n += f.Size
+	}
+	return n
+}
+
+// presetDir is the per-preset directory under the models root.
+func presetDir(modelsDir string, p *modelPreset) string {
+	return filepath.Join(modelsDir, p.ID)
+}
+
+// resolveBase picks the download base: explicit override (tests/mirrors)
+// wins over the preset's own repo base.
+func resolveBase(override string, p *modelPreset) string {
+	if override != "" {
+		return override
+	}
+	return p.BaseURL
 }
 
 // copyBufSize is the streaming buffer for downloads and hashing: large
@@ -191,15 +280,16 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string, wa
 // time drops roughly with the file count on both paths. Returns the resolved
 // local paths keyed by manifest name; on failure the first error wins and
 // finished files stay downloaded/verified for the next run.
-func ensureModels(ctx context.Context, dir, base string, client *http.Client) (map[string]string, error) {
+func ensureModels(ctx context.Context, dir string, preset *modelPreset, baseOverride string, client *http.Client) (map[string]string, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	out := make(map[string]string, len(modelManifest))
+	base := resolveBase(baseOverride, preset)
+	out := make(map[string]string, len(preset.Files))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	errCh := make(chan error, len(modelManifest))
-	for _, mf := range modelManifest {
+	errCh := make(chan error, len(preset.Files))
+	for _, mf := range preset.Files {
 		wg.Add(1)
 		go func(mf modelFile) {
 			defer wg.Done()
@@ -237,9 +327,9 @@ func ensureModels(ctx context.Context, dir, base string, client *http.Client) (m
 
 // verifiedManifestPaths returns local paths only when every manifest file in
 // dir already verifies; otherwise it names the first missing/stale file.
-func verifiedManifestPaths(dir string) (map[string]string, error) {
-	paths := make(map[string]string, len(modelManifest))
-	for _, mf := range modelManifest {
+func verifiedManifestPaths(dir string, preset *modelPreset) (map[string]string, error) {
+	paths := make(map[string]string, len(preset.Files))
+	for _, mf := range preset.Files {
 		p := filepath.Join(dir, mf.Name)
 		ok, err := verifyFile(p, mf.SHA256, mf.Size)
 		if err != nil {

@@ -22,7 +22,8 @@ const usage = `llama-manager — manage this repo's llama-server (Vulkan, no ROC
 usage: llama-manager <command> [flags]
 
 commands:
-  download         fetch manifest models into the models dir if missing/stale
+  models           list presets (id, arch, size, downloaded?)
+  download         fetch preset models into the models dir if missing/stale
   start            ensure models, start llama-server detached, wait for /health
   stop             stop the recorded llama-server (SIGTERM, then SIGKILL)
   status           pidfile + process + /health + /v1/models
@@ -30,16 +31,19 @@ commands:
   version          print manager and llama-server versions
 
 flags (after the command):
+  --preset ID        model preset (see 'models' command; default ista-qwen4-iq2s)
   --models-dir DIR   models directory (default: $LLAMA_MANAGER_MODELS_DIR,
                      /cache/models in a Medion box, else ~/.local/share/llama-manager/models)
   --state-dir DIR    pidfile + log directory (default: ~/.local/state/llama-manager)
 
-env: LLAMA_SERVER_BIN, LLAMA_MANAGER_HF_BASE (download mirror override),
-     LLAMA_MANAGER_ALLOW_X570=1 (bypass the x570 guard for small test models)
+env: LLAMA_SERVER_BIN, LLAMA_MANAGER_HF_BASE (download base override),
+     LLAMA_MANAGER_MODELS_DIR, LLAMA_MANAGER_STATE_DIR
 
 examples:
-  llama-manager download
-  llama-manager start                       # http://127.0.0.1:8080/v1
+  llama-manager models
+  llama-manager download --preset unsloth-flint-iq2xxs
+  llama-manager download --all
+  llama-manager start --preset ukisai-inkling-iq2xxs   # http://127.0.0.1:8080/v1
   llama-manager start --host 0.0.0.0        # reachable from other machines
   llama-manager start -- --api-key SECRET   # extra args after -- go to llama-server
   llama-manager stop
@@ -52,6 +56,8 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "models":
+		err = cmdModels(os.Args[2:])
 	case "download":
 		err = cmdDownload(os.Args[2:])
 	case "start":
@@ -84,17 +90,80 @@ func stateDirFlag(fs *flag.FlagSet) *string {
 	return fs.String("state-dir", "", "state directory (pidfile + log)")
 }
 
-func cmdDownload(args []string) error {
-	fs := flag.NewFlagSet("download", flag.ContinueOnError)
+func orDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
+// ensurePresetDir downloads/verifies one preset into its subdir.
+func ensurePresetDir(modelsRoot string, p *modelPreset, baseOverride string) error {
+	dir := presetDir(modelsRoot, p)
+	_, err := ensureModels(context.Background(), dir, p, baseOverride, httpClient())
+	return err
+}
+
+func cmdModels(args []string) error {
+	fs := flag.NewFlagSet("models", flag.ContinueOnError)
 	md := modelsDirFlag(fs)
-	base := fs.String("base-url", "", "HF base URL override (default: allowlisted ISTA-DASLab repo)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	dir := modelsDir(*md)
-	fmt.Printf("models dir: %s\n", dir)
-	_, err := ensureModels(context.Background(), dir, hfBase(*base), httpClient())
-	return err
+	root := modelsDir(*md)
+	for i := range modelCatalog {
+		p := &modelCatalog[i]
+		state := "missing"
+		complete := true
+		for _, f := range p.Files {
+			fi, err := os.Stat(filepath.Join(presetDir(root, p), f.Name))
+			if err != nil || fi.Size() != f.Size {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			state = "present (size ok, hash unverified)"
+		}
+		def := ""
+		if p.ID == defaultPresetID {
+			def = " (default)"
+		}
+		fmt.Printf("%s%s\n  %-28s arch=%s alias=%s size=%.1f GiB  %s\n", p.ID, def, p.Display, p.Arch, p.Alias, float64(p.totalSize())/(1<<30), state)
+	}
+	return nil
+}
+
+func cmdDownload(args []string) error {
+	fs := flag.NewFlagSet("download", flag.ContinueOnError)
+	md := modelsDirFlag(fs)
+	presetID := fs.String("preset", "", "preset id (default: "+defaultPresetID+")")
+	all := fs.Bool("all", false, "download every preset")
+	base := fs.String("base-url", "", "HF base URL override (default: preset repo)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	root := modelsDir(*md)
+	fmt.Printf("models dir: %s\n", root)
+	if *all {
+		for i := range modelCatalog {
+			p := &modelCatalog[i]
+			fmt.Printf("== preset %s\n", p.ID)
+			if err := ensurePresetDir(root, p, hfBase(*base)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	id := *presetID
+	if id == "" {
+		id = defaultPresetID
+	}
+	p, err := presetByID(id)
+	if err != nil {
+		return err
+	}
+	return ensurePresetDir(root, p, hfBase(*base))
 }
 
 func cmdStart(args []string) error {
@@ -106,11 +175,12 @@ func cmdStart(args []string) error {
 	model := fs.String("model", "", "custom model .gguf path (default: manifest shard 1)")
 	ple := fs.String("ple", "", "custom --ple path (default model only: manifest shard 2)")
 	mmproj := fs.String("mmproj", "", "custom --mmproj path (default model only: manifest projector)")
-	alias := fs.String("model-id", defaultAlias, "model id served at /v1/models (OpenCode model key)")
+	presetID := fs.String("preset", "", "preset id (default: "+defaultPresetID+"; see `models`)")
+	alias := fs.String("model-id", "", "model id served at /v1/models (default: preset alias)")
 	serverBin := fs.String("llama-server", "", "llama-server binary (default: $LLAMA_SERVER_BIN or PATH)")
-	base := fs.String("base-url", "", "HF base URL override")
-	ctxLen := fs.Int("ctx", 65536, "context length (q8_0 KV cache; measured default for RX 6600)")
-	moeCacheMiB := fs.Int("moe-cache-mib", 3072, "VRAM MoE expert cache in MiB (experts pinned in RAM with -lm none)")
+	base := fs.String("base-url", "", "HF base URL override (default: preset repo)")
+	ctxLen := fs.Int("ctx", 0, "context length (0 = preset default)")
+	moeCacheMiB := fs.Int("moe-cache-mib", 0, "VRAM MoE expert cache in MiB (0 = preset default)")
 	timeout := fs.Duration("timeout", 300*time.Second, "max wait for /health after launch")
 	noDownload := fs.Bool("no-download", false, "require verified model files, do not download")
 	if err := fs.Parse(args); err != nil {
@@ -129,38 +199,67 @@ func cmdStart(args []string) error {
 
 	opts := startOptions{
 		ServerBin:   bin,
-		Alias:       *alias,
 		Host:        *host,
 		Port:        *port,
-		Context:     *ctxLen,
-		MoeCacheMiB: *moeCacheMiB,
+		Context:     orDefault(*ctxLen, 65536),
+		MoeCacheMiB: orDefault(*moeCacheMiB, 3072),
 		StateDir:    stateDir(*sd),
 		Timeout:     *timeout,
 		Extra:       fs.Args(),
 	}
+	if *alias != "" {
+		opts.Alias = *alias
+	} else {
+		opts.Alias = defaultAlias
+	}
 	if *model != "" {
+		// Custom model path: generic qwen4-style MoE cache flags.
+		opts.Arch = archQwen4
 		opts.Model = *model
 		opts.Ple = *ple
 		opts.Mmproj = *mmproj
 	} else {
-		dir := modelsDir(*md)
+		id := *presetID
+		if id == "" {
+			id = defaultPresetID
+		}
+		preset, perr := presetByID(id)
+		if perr != nil {
+			return perr
+		}
+		opts.Arch = preset.Arch
+		opts.Preset = preset.ID
+		if *alias == "" {
+			opts.Alias = preset.Alias
+		}
+		if *ctxLen == 0 {
+			opts.Context = preset.Ctx
+		}
+		if *moeCacheMiB == 0 {
+			opts.MoeCacheMiB = preset.MoeCache
+		}
+		dir := presetDir(modelsDir(*md), preset)
+		var paths map[string]string
 		if *noDownload {
-			paths, merr := verifiedManifestPaths(dir)
+			var merr error
+			paths, merr = verifiedManifestPaths(dir, preset)
 			if merr != nil {
 				return merr
 			}
-			opts.Model = paths[shard1Name]
-			opts.Ple = paths[shard2Name]
-			opts.Mmproj = paths[mmprojName]
 		} else {
 			fmt.Printf("models dir: %s\n", dir)
-			paths, merr := ensureModels(context.Background(), dir, hfBase(*base), httpClient())
+			var merr error
+			paths, merr = ensureModels(context.Background(), dir, preset, hfBase(*base), httpClient())
 			if merr != nil {
 				return merr
 			}
-			opts.Model = paths[shard1Name]
-			opts.Ple = paths[shard2Name]
-			opts.Mmproj = paths[mmprojName]
+		}
+		opts.Model = paths[preset.Main]
+		if preset.Ple != "" {
+			opts.Ple = paths[preset.Ple]
+		}
+		if preset.Mmproj != "" {
+			opts.Mmproj = paths[preset.Mmproj]
 		}
 		if *ple != "" {
 			opts.Ple = *ple
@@ -226,11 +325,30 @@ func cmdOpencodeConfig(args []string) error {
 	fs := flag.NewFlagSet("opencode-config", flag.ContinueOnError)
 	host := fs.String("host", defaultHost, "host OpenCode should dial")
 	port := fs.Int("port", defaultPort, "server port")
-	alias := fs.String("model-id", defaultAlias, "model id (must match --model-id used at start)")
+	presetID := fs.String("preset", "", "preset id (default: "+defaultPresetID+")")
+	alias := fs.String("model-id", "", "model id (default: preset alias; must match start)")
+	ctxLen := fs.Int("ctx", 0, "context limit to advertise (0 = preset default)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	s, err := opencodeProvider(*host, *port, *alias)
+	id := *presetID
+	if id == "" {
+		id = defaultPresetID
+	}
+	preset, err := presetByID(id)
+	if err != nil {
+		return err
+	}
+	a := *alias
+	if a == "" {
+		a = preset.Alias
+	}
+	ctx := orDefault(*ctxLen, preset.Ctx)
+	providerKey := "llama-rdna2"
+	if preset.Arch != "qwen4" {
+		providerKey = preset.ID
+	}
+	s, err := opencodeProvider(*host, *port, a, preset.Display, providerKey, ctx)
 	if err != nil {
 		return err
 	}

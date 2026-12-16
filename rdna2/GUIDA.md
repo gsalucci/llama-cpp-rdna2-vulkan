@@ -15,6 +15,14 @@ mai misurata prima d'ora) restano in `rdna2/EVIDENCE.md` (E30/E32/E37–E42).
 | Contesto | 131072 (f16) | **65536** (KV q8_0) |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
+> **Aggiornamento 2026-12-16 (E43):** il manager è diventato multi-modello
+> (preset `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`, `ukisai-inkling-iq2xxs`,
+> `unsloth-flint-iq2xxs`), tutti a compressione Q2. Il default ora è
+> **Flint** (~34–35 tok/s misurati, ricetta adattata: cpu-share 0, cache
+> 4096 MiB). Le sezioni seguenti descrivono in dettaglio la configurazione
+> Qwen4 (ancora valida per i due preset Qwen4); punteggi e confronti tra
+> modelli in `rdna2/MODELLI.md`.
+
 ## 1. Il modello
 
 **Qwen4-35B-A3B**: 35 miliardi di parametri totali, **~3 miliardi attivi per

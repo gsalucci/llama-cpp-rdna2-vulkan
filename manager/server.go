@@ -27,6 +27,7 @@ type pidRecord struct {
 	Host      string    `json:"host"`
 	Port      int       `json:"port"`
 	Model     string    `json:"model"`
+	Preset    string    `json:"preset,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 }
 
@@ -134,20 +135,43 @@ func resolveServerBin(cliFlag string) (string, error) {
 // over PCIe, cpu-share 0), q8_0 KV cache (frees VRAM for the expert cache),
 // flash attention, MTP speculation. Measured: ~30 tok/s generation,
 // ~295 tok/s long-prompt prefill at context 65536.
-func buildServerArgs(model, ple, mmproj, alias, host string, port, ctxLen, moeCacheMiB int, extra []string) []string {
-	args := []string{"-m", model}
-	if mmproj != "" {
-		args = append(args, "--mmproj", mmproj)
+func buildServerArgs(opts *startOptions) []string {
+	args := []string{"-m", opts.Model}
+	if opts.Mmproj != "" {
+		args = append(args, "--mmproj", opts.Mmproj)
 	}
-	args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
-		"--moe-cache-mib", strconv.Itoa(moeCacheMiB), "-c", strconv.Itoa(ctxLen),
-		"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024",
-		"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "draft-mtp")
-	if ple != "" {
-		args = append(args, "--ple", ple)
+	switch opts.Arch {
+	case archFlint:
+		// Based on the validated consumer-GPU recipe (RTX 3060 12GB): all
+		// experts in pinned RAM, freed VRAM spent on the MoE cache, ngram
+		// speculation, f16 KV. Measured on the RX 6600 (E43): cpu-share 0
+		// (all misses uploaded) beats the recipe's 0.95 by 2x here, and
+		// default ubatch 512 beats 4096 — both differ from the 3060 recipe.
+		args = append(args, "-ngl", "99", "-ncmoe", "49", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "--moe-cache-cpu-share", "0",
+			"-c", strconv.Itoa(opts.Context), "--parallel", "1", "-lv", "4",
+			"-fa", "1", "-ctk", "f16", "-ctv", "f16",
+			"--spec-type", "ngram-map-k", "--fit", "off")
+	case archInkling:
+		// Measured (E43): the looped graph reserves a multi-GB compute
+		// buffer at the default ubatch 512; -ub 64 shrinks it enough to
+		// keep the expert cache resident. No MTP layers in this arch
+		// (draft-mtp fails to load), ngram speculation measured neutral.
+		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4", "-ub", "64",
+			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "none")
+	default: // "qwen4" and custom models
+		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024",
+			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "draft-mtp")
+		if opts.Ple != "" {
+			args = append(args, "--ple", opts.Ple)
+		}
 	}
-	args = append(args, "--alias", alias, "--host", host, "--port", strconv.Itoa(port))
-	args = append(args, extra...)
+	args = append(args, "--alias", opts.Alias, "--host", opts.Host, "--port", strconv.Itoa(opts.Port))
+	args = append(args, opts.Extra...)
 	return args
 }
 
@@ -186,7 +210,9 @@ func tailFile(path string, n int) string {
 
 type startOptions struct {
 	ServerBin   string
-	Model       string // -m path (shard 1 for the default model)
+	Arch        string // "qwen4" (default) | "flint" | "inkling"
+	Preset      string // catalog preset id ("" for custom --model)
+	Model       string // -m path (shard 1 for split models)
 	Ple         string // --ple path, "" to omit
 	Mmproj      string // --mmproj path, "" to omit
 	Alias       string
@@ -223,7 +249,7 @@ func startServer(ctx context.Context, opts *startOptions) (*pidRecord, error) {
 	}
 	defer func() { _ = lf.Close() }()
 
-	args := buildServerArgs(opts.Model, opts.Ple, opts.Mmproj, opts.Alias, opts.Host, opts.Port, opts.Context, opts.MoeCacheMiB, opts.Extra)
+	args := buildServerArgs(opts)
 	cmd := exec.Command(opts.ServerBin, args...) //nolint:gosec // binary is operator-configured (flag/env/Nix wrapper); args are built in code
 	cmd.Stdout = lf
 	cmd.Stderr = lf
@@ -238,6 +264,7 @@ func startServer(ctx context.Context, opts *startOptions) (*pidRecord, error) {
 		Host:      opts.Host,
 		Port:      opts.Port,
 		Model:     opts.Model,
+		Preset:    opts.Preset,
 		StartedAt: time.Now().UTC(),
 	}
 	if err := savePidRecord(opts.StateDir, rec); err != nil {

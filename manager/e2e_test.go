@@ -348,9 +348,13 @@ func TestCmdDownloadAndOpencodeConfig(t *testing.T) {
 	srv := httptestServer(t, content)
 	defer srv.Close()
 
-	saved := modelManifest
-	modelManifest = []modelFile{{Remote: shard1Name, Name: shard1Name, SHA256: hashOf(content), Size: int64(len(content))}}
-	defer func() { modelManifest = saved }()
+	saved := modelCatalog
+	for i := range modelCatalog {
+		if modelCatalog[i].ID == defaultPresetID {
+			modelCatalog[i].Files = []modelFile{{Remote: shard1Name, Name: shard1Name, SHA256: hashOf(content), Size: int64(len(content))}}
+		}
+	}
+	defer func() { modelCatalog = saved }()
 
 	dir := t.TempDir()
 	out, err := captureStdout(t, func() error {
@@ -363,7 +367,9 @@ func TestCmdDownloadAndOpencodeConfig(t *testing.T) {
 		t.Fatalf("cmdDownload output: %q", out)
 	}
 
-	out, err = captureStdout(t, func() error { return cmdOpencodeConfig([]string{"--port", "9999"}) })
+	out, err = captureStdout(t, func() error {
+		return cmdOpencodeConfig([]string{"--port", "9999", "--preset", "ista-qwen4-iq2s"})
+	})
 	if err != nil {
 		t.Fatalf("cmdOpencodeConfig: %v", err)
 	}

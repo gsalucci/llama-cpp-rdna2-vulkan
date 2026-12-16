@@ -67,19 +67,17 @@ func BenchmarkEnsureModelsLocal(b *testing.B) {
 	sha := hashOf(data)
 	size := int64(len(data))
 
-	saved := modelManifest
-	modelManifest = []modelFile{
+	preset := modelPreset{ID: "bench", Files: []modelFile{
 		{Remote: "a.bin", Name: "a.bin", SHA256: sha, Size: size},
 		{Remote: "b.bin", Name: "b.bin", SHA256: sha, Size: size},
 		{Remote: "c.bin", Name: "c.bin", SHA256: sha, Size: size},
-	}
-	defer func() { modelManifest = saved }()
+	}}
 
 	b.SetBytes(3 * size)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		dir := b.TempDir()
-		if _, err := ensureModels(context.Background(), dir, srv.URL, httpClient()); err != nil {
+		if _, err := ensureModels(context.Background(), dir, &preset, srv.URL, httpClient()); err != nil {
 			b.Fatal(err)
 		}
 	}

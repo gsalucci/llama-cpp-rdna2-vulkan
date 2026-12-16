@@ -75,14 +75,13 @@ func stateDir(cliFlag string) string {
 	return resolveStateDir(cliFlag, os.Getenv("LLAMA_MANAGER_STATE_DIR"), os.Getenv("XDG_STATE_HOME"), homeDir())
 }
 
+// hfBase returns the download base override (flag, then env); empty means
+// "use the preset's own repo base" (see resolveBase).
 func hfBase(cliFlag string) string {
 	if cliFlag != "" {
 		return cliFlag
 	}
-	if v := os.Getenv("LLAMA_MANAGER_HF_BASE"); v != "" {
-		return v
-	}
-	return defaultHFBase
+	return os.Getenv("LLAMA_MANAGER_HF_BASE")
 }
 
 // urlHost maps a bind host to the URL host a local client should dial.
@@ -100,9 +99,9 @@ func baseURL(bindHost string, port int) string {
 // opencodeProvider renders the provider block to merge into the top-level
 // "providers" object of opencode.json (format verified against the installed
 // OpenCode v2 config: package aisdk:@ai-sdk/openai-compatible, settings.baseURL).
-func opencodeProvider(bindHost string, port int, alias string) (string, error) {
+func opencodeProvider(bindHost string, port int, alias, display, providerKey string, ctxLen int) (string, error) {
 	provider := map[string]any{
-		"llama-rdna2": map[string]any{
+		providerKey: map[string]any{
 			"name":    "llama.cpp RDNA2 (RX 6600)",
 			"package": "aisdk:@ai-sdk/openai-compatible",
 			"settings": map[string]any{
@@ -110,14 +109,14 @@ func opencodeProvider(bindHost string, port int, alias string) (string, error) {
 			},
 			"models": map[string]any{
 				alias: map[string]any{
-					"name": "Qwen4-35B-A3B IQ3_XXS (Vulkan)",
+					"name": display,
 					"capabilities": map[string]any{
 						"tools":  true,
 						"input":  []string{"text", "image"},
 						"output": []string{"text"},
 					},
 					"limit": map[string]any{
-						"context": 131072,
+						"context": ctxLen,
 						"output":  8192,
 					},
 				},

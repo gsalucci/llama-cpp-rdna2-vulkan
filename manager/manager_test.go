@@ -21,7 +21,7 @@ func hashOf(b []byte) string {
 }
 
 func TestBuildServerArgsPlanFlags(t *testing.T) {
-	args := buildServerArgs("/m/shard1.gguf", "/m/shard2.gguf", "/m/mmproj.gguf", defaultAlias, "127.0.0.1", 8080, 65536, 3072, []string{"--api-key", "x"})
+	args := buildServerArgs(&startOptions{Model: "/m/shard1.gguf", Ple: "/m/shard2.gguf", Mmproj: "/m/mmproj.gguf", Alias: defaultAlias, Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072, Extra: []string{"--api-key", "x"}})
 	joined := strings.Join(args, " ")
 	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 65536 --parallel 1 -lv 4 --image-min-tokens 1024 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp --ple /m/shard2.gguf --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
 	if joined != want {
@@ -36,8 +36,26 @@ func TestBuildServerArgsPlanFlags(t *testing.T) {
 	}
 }
 
+func TestBuildServerArgsFlint(t *testing.T) {
+	args := buildServerArgs(&startOptions{Arch: archFlint, Model: "/m/flint.gguf", Alias: "flint-40b", Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072})
+	joined := strings.Join(args, " ")
+	want := "-m /m/flint.gguf -ngl 99 -ncmoe 49 -lm none --moe-cache-mib 3072 --moe-cache-cpu-share 0 -c 65536 --parallel 1 -lv 4 -fa 1 -ctk f16 -ctv f16 --spec-type ngram-map-k --fit off --alias flint-40b --host 127.0.0.1 --port 8080"
+	if joined != want {
+		t.Fatalf("flint args mismatch:\n got: %s\nwant: %s", joined, want)
+	}
+}
+
+func TestBuildServerArgsInkling(t *testing.T) {
+	args := buildServerArgs(&startOptions{Arch: archInkling, Model: "/m/ink.gguf", Mmproj: "/m/ink-mmproj.gguf", Alias: "inkling-2-mini", Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 4096})
+	joined := strings.Join(args, " ")
+	want := "-m /m/ink.gguf --mmproj /m/ink-mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 4096 -c 65536 --parallel 1 -lv 4 -ub 64 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type none --alias inkling-2-mini --host 127.0.0.1 --port 8080"
+	if joined != want {
+		t.Fatalf("inkling args mismatch:\n got: %s\nwant: %s", joined, want)
+	}
+}
+
 func TestBuildServerArgsNoOptionalFiles(t *testing.T) {
-	args := buildServerArgs("/m/custom.gguf", "", "", "custom", "0.0.0.0", 9999, 32768, 0, nil)
+	args := buildServerArgs(&startOptions{Model: "/m/custom.gguf", Alias: "custom", Host: "0.0.0.0", Port: 9999, Context: 32768})
 	joined := strings.Join(args, " ")
 	if strings.Contains(joined, "--ple") || strings.Contains(joined, "--mmproj ") {
 		t.Fatalf("unexpected optional flags: %s", joined)
@@ -70,16 +88,18 @@ func TestVerifyFile(t *testing.T) {
 	if ok || err != nil {
 		t.Fatalf("absent file: ok=%v err=%v, want false,nil", ok, err)
 	}
-	// Manifest integrity: every entry must be well-formed, no placeholder hashes.
-	for _, mf := range modelManifest {
-		if len(mf.SHA256) != 64 {
-			t.Fatalf("manifest %s: sha256 len %d", mf.Name, len(mf.SHA256))
-		}
-		if _, err := hex.DecodeString(mf.SHA256); err != nil {
-			t.Fatalf("manifest %s: sha256 not hex: %v", mf.Name, err)
-		}
-		if mf.Size <= 0 {
-			t.Fatalf("manifest %s: non-positive size", mf.Name)
+	// Catalog integrity: every preset file must be well-formed, no placeholder hashes.
+	for _, p := range modelCatalog {
+		for _, mf := range p.Files {
+			if len(mf.SHA256) != 64 {
+				t.Fatalf("preset %s file %s: sha256 len %d", p.ID, mf.Name, len(mf.SHA256))
+			}
+			if _, err := hex.DecodeString(mf.SHA256); err != nil {
+				t.Fatalf("preset %s file %s: sha256 not hex: %v", p.ID, mf.Name, err)
+			}
+			if mf.Size <= 0 {
+				t.Fatalf("preset %s file %s: non-positive size", p.ID, mf.Name)
+			}
 		}
 	}
 }
@@ -129,8 +149,7 @@ func TestDownloadAndResume(t *testing.T) {
 }
 
 func TestEnsureModelsCachedAndStale(t *testing.T) {
-	// Point ensureModels at a manifest of tiny files served locally by
-	// temporarily swapping the package-level manifest.
+	// Point ensureModels at a tiny preset served locally.
 	content := []byte("tiny model shard bytes")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+shard1Name {
@@ -141,12 +160,10 @@ func TestEnsureModelsCachedAndStale(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	saved := modelManifest
-	modelManifest = []modelFile{{Remote: shard1Name, Name: shard1Name, SHA256: hashOf(content), Size: int64(len(content))}}
-	defer func() { modelManifest = saved }()
+	preset := modelPreset{ID: "test", Files: []modelFile{{Remote: shard1Name, Name: shard1Name, SHA256: hashOf(content), Size: int64(len(content))}}}
 
 	dir := t.TempDir()
-	paths, err := ensureModels(context.Background(), dir, srv.URL, httpClient())
+	paths, err := ensureModels(context.Background(), dir, &preset, srv.URL, httpClient())
 	if err != nil {
 		t.Fatalf("ensureModels: %v", err)
 	}
@@ -154,7 +171,7 @@ func TestEnsureModelsCachedAndStale(t *testing.T) {
 		t.Fatalf("unexpected path %q", paths[shard1Name])
 	}
 	// Second call: cached (no download needed; break the server URL to prove it).
-	paths2, err := ensureModels(context.Background(), dir, srv.URL+"/gone", httpClient())
+	paths2, err := ensureModels(context.Background(), dir, &preset, srv.URL+"/gone", httpClient())
 	if err != nil {
 		t.Fatalf("cached ensureModels: %v", err)
 	}
@@ -163,7 +180,7 @@ func TestEnsureModelsCachedAndStale(t *testing.T) {
 	if err := os.WriteFile(paths[shard1Name], []byte("junk"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ensureModels(context.Background(), dir, srv.URL, httpClient()); err != nil {
+	if _, err := ensureModels(context.Background(), dir, &preset, srv.URL, httpClient()); err != nil {
 		t.Fatalf("stale ensureModels: %v", err)
 	}
 	ok, _ := verifyFile(paths[shard1Name], hashOf(content), int64(len(content)))
@@ -212,7 +229,7 @@ func TestResolveDirs(t *testing.T) {
 }
 
 func TestOpencodeProviderJSON(t *testing.T) {
-	s, err := opencodeProvider("0.0.0.0", 8080, defaultAlias)
+	s, err := opencodeProvider("0.0.0.0", 8080, defaultAlias, "Qwen4-35B-A3B IQ2_S (Vulkan)", "llama-rdna2", 65536)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +254,7 @@ func TestOpencodeProviderJSON(t *testing.T) {
 		t.Fatalf("missing model %q: %s", defaultAlias, s)
 	}
 	limit := m["limit"].(map[string]any)
-	if limit["context"] != float64(131072) {
+	if limit["context"] != float64(65536) {
 		t.Fatalf("context limit: %v", limit["context"])
 	}
 }
@@ -260,9 +277,16 @@ func TestManifestMatchesFetchModelScript(t *testing.T) {
 		t.Skipf("fetch-model.sh not found: %v", err)
 	}
 	text := string(b)
-	for _, mf := range modelManifest {
+	// The ISTA preset's n-gram and mmproj companions keep the values from
+	// harness/fetch-model.sh; its IQ2_S shard is recorded from the HF API
+	// (documented in manifest.go) and is not in that script.
+	ista, err := presetByID("ista-qwen4-iq2s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range ista.Files[1:] {
 		if !strings.Contains(text, mf.SHA256) {
-			t.Fatalf("manifest sha for %s not in fetch-model.sh", mf.Name)
+			t.Fatalf("ista companion sha for %s not in fetch-model.sh", mf.Name)
 		}
 	}
 }

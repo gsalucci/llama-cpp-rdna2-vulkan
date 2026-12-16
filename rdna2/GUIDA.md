@@ -1,157 +1,163 @@
-# Guida: Qwen4-35B-A3B su RX 6600 — modello, memoria, velocità, manager
+# Guide: Qwen4-35B-A3B on RX 6600 — model, memory, speed, manager
 
-Documento operativo scritto il 2026-12-13 a valle della direttiva owner
-"almeno 20 tok/s, usabile" (vedi AGENTS.md). Tutti i numeri di velocità qui
-sotto sono **misure su questa macchina** (RX 6600 8 GB, Ryzen 7 5700X,
-32 GB RAM), non proiezioni. Le misure storiche del piano originale (RX 6600
-mai misurata prima d'ora) restano in `rdna2/EVIDENCE.md` (E30/E32/E37–E42).
+Operational document written 2026-12-13 following the owner's "at least
+20 tok/s, usable" directive (see AGENTS.md), updated 2026-12-16 for the
+multi-model manager. All speed numbers below are **measurements on this
+machine** (RX 6600 8 GB, Ryzen 7 5700X, 32 GB RAM), not projections.
+The original plan's historical numbers (RX 6600 never measured back then)
+remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 
 ## TL;DR
 
-| | prima (flag di shipping) | ora (default del manager) |
+| | before (shipping flags) | now (manager defaults) |
 |---|---|---|
-| Generazione | 5.0 tok/s | **~30 tok/s** (sessione reale lunga: 24–25) |
-| Prefill (prompt lungo) | ~6–190 tok/s a seconda del caso | **229–295 tok/s** |
-| Contesto | 131072 (f16) | **65536** (KV q8_0) |
+| Generation | 5.0 tok/s | **~30 tok/s** (real long session: 24–25) |
+| Prefill (long prompt) | ~6–190 tok/s depending on case | **229–295 tok/s** |
+| Context | 131072 (f16) | **65536** (q8_0 KV) |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
-> **Aggiornamento 2026-12-16 (E43):** il manager è diventato multi-modello
-> (preset `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`,
-> `unsloth-flint-iq2xxs`), tutti a compressione Q2. Il default ora è
-> **Flint** (~34–35 tok/s misurati, ricetta adattata: cpu-share 0, cache
-> 4096 MiB). Inkling 2 Mini è stato provato e rimosso (17.5 tok/s
-> misurati, looped compute-bound senza MTP): non riprovare, vedi
-> `rdna2/MODELLI.md`. Le sezioni seguenti descrivono in dettaglio la configurazione
-> Qwen4 (ancora valida per i due preset Qwen4); punteggi e confronti tra
-> modelli in `rdna2/MODELLI.md`.
+> **Update 2026-12-16 (E43):** the manager is now multi-model
+> (presets `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`,
+> `unsloth-flint-iq2xxs`), all at Q2-class compression. The default is
+> now **Flint** (~34–35 tok/s measured, adapted recipe: cpu-share 0,
+> cache 4096 MiB). Inkling 2 Mini was tried and removed (17.5 tok/s
+> measured, looped compute-bound without MTP): do not retry it, see
+> `rdna2/MODELLI.md`. The sections below describe the Qwen4
+> configuration in detail (still valid for the two Qwen4 presets);
+> model scores and comparisons live in `rdna2/MODELLI.md`.
 
-## 1. Il modello
+## 1. The model
 
-**Qwen4-35B-A3B**: 35 miliardi di parametri totali, **~3 miliardi attivi per
-token** (A3B = Active 3B). È un MoE (Mixture of Experts): la massa dei
-parametri dorme, ogni token ne risveglia una piccola parte.
+**Qwen4-35B-A3B**: 35 billion total parameters, **~3 billion active per
+token** (A3B = Active 3B). It is a Mixture of Experts (MoE): most
+parameters sleep, and each token wakes only a small part.
 
-Architettura (dagli header GGUF; piano completo in `rdna2/memplan.md`):
+Architecture (from the GGUF headers; full plan in `rdna2/memplan.md`):
 
-- 40 layer trunk + 1 layer MTP (speculative decoding), hidden size 2048
-- **30 layer Gated DeltaNet** — attention lineare ricorrente: il loro stato
-  è fisso (63 MiB totali), non cresce con la lunghezza del contesto
-- **10 layer sparse attention** (uno ogni 4): 16 teste query, 2 teste
-  KV da 256 dim., lightning indexer (top-2048 posizioni), compressione KV 4×
-- **MoE**: per layer 256 expert, il router ne sceglie **8 per token**
-  (+1 expert condiviso sempre attivo), expert width 512
-  (matrici gate/up/down 2048×512)
-- Hyper-connections a 4 stream; contesto di training 1.048.576 token
-- Vocabolario ~248k token (embedding BF16 ≈ 0.55B parametri)
+- 40 trunk layers + 1 MTP layer (multi-token prediction for speculative
+  decoding), hidden size 2048
+- **30 Gated DeltaNet layers** — linear recurrent attention: their state
+  is fixed (63 MiB total) and does not grow with context length
+- **10 sparse-attention layers** (every fourth): 16 query heads, only
+  2 KV heads of 256 dimensions, with a "lightning indexer" selecting the
+  2048 most relevant positions and 4× KV compression
+- **MoE**: per layer 256 experts, the router picks **8 per token**
+  (+1 always-on shared expert), expert width 512
+  (gate/up/down matrices 2048×512)
+- 4-stream hyper-connections; trained context 1,048,576 tokens
+- Vocabulary ~248k tokens (BF16 token embedding ≈ 0.55B parameters)
 
-Conteggio: gli expert routed sono 40 × 256 × 3 × 2048 × 512 ≈ **32.2B**
-parametri — quasi tutti i 35B sono expert dormienti. Per token si attivano:
-8/256 degli expert (~1.0B) + condiviso (~0.13B) + parti dense (~1.5–2B)
-≈ **3B attivi** ✓.
+Counting: per layer the experts are 256 × 3 × 2048 × 512 ≈ **805M
+parameters**; ×40 layers ≈ **32.2B** — nearly all of the 35B sit in
+sleeping experts. The rest: shared expert (~0.13B), dense
+attention/recurrent parts (~1.5–2B), embedding ~0.55B. Active per token:
+8/256 of the experts (~1.0B) + shared + dense ≈ **3B** ✓ consistent
+with the A3B name.
 
-Componenti a parte (non sono parametri del modello vero e proprio):
+Not model parameters, instead: the **n-gram table** (21.7 GB in Q8_0,
+lookup of frequent patterns used by `--ple`/speculation) and the
+**vision projector** mmproj BF16 (0.9 GB, separate image encoder).
 
-- **Tabella n-gram** (`--ple`, 21.7 GB in Q8_0): lookup di pattern frequenti
-- **Proiettore vision** mmproj BF16 (0.9 GB): path immagini
-- **Testa MTP** (blocco 40, 30 tensori): draft per la speculazione
+Quantization: the shard1 file is 15.5 GB because the RCO quantization is
+mixed per-tensor at **~3.25 bits/weight** (IQ2/IQ3/Q4/Q5/Q6 depending on
+the tensor; full plan in `tensor-allocation/` on the HF repo):
+35e9 × 3.25 bit ≈ 14.2 GB + BF16 embedding ≈ **14.46 GiB of tensor data**
+in the 15.5 GB file. The IQ3_XXS label is the average class of the mix.
+(Current manager presets use Q2-class quantizations — IQ2_S / IQ2_XXS —
+same RCO family, roughly 13.4 GB and 11.9 GB shard1 files.)
 
-Quantizzazione: il file shard1 è 15.5 GB perché la quantizzazione RCO è
-mista per-tensore a **~3.25 bit/peso** (IQ2/IQ3/Q4/Q5/Q6 a seconda del
-tensore; piano completo in `tensor-allocation/` sul repo HF):
-35e9 × 3.25 bit ≈ 14.2 GB + embedding BF16 + overhead ≈ 14.46 GiB di dati.
-L'etichetta IQ3_XXS è la classe media della miscela.
+## 2. Context: how much you have
 
-## 2. Contesto: quanto ne hai
+Current manager configuration: **65,536 tokens** total (prompt + reply
+together; a single slot `--parallel 1`). The model is trained up to
+1,048,576 tokens, but the practical limit is VRAM:
 
-Configurazione attuale del manager: **65.536 token** totali (prompt +
-risposta insieme; un solo slot `--parallel 1`). Il modello è addestrato
-fino a 1.048.576 token, ma il limite pratico è la VRAM:
+- KV cost per token (attention layers + indexer): 25,600 B in f16,
+  **16,000 B in q8_0** (current choice: q8_0 KV, indexer stays f16)
+- At 65,536 tokens in q8_0: ~1.0 GB of VRAM. At 131,072: ~2.1 GB.
 
-- Costo KV per token (layer di attention + indexer): 25.600 B in f16,
-  **16.000 B in q8_0** (la scelta attuale: KV q8_0, indexer resta f16)
-- A 65.536 token in q8_0: ~1.0 GB di VRAM. A 131.072: ~2.1 GB.
-
-| Contesto | KV q8_0 | Generazione misurata | Note |
+| Context | q8_0 KV | Measured generation | Notes |
 |---|---|---|---|
-| 32.768 | ~0.5 GB | ~33 tok/s | massima velocità |
-| **65.536 (default)** | ~1.0 GB | **~30 tok/s** | compromesso scelto |
-| 131.072 | ~2.1 GB | 25–29 tok/s | cache expert a 2048 MiB |
+| 32,768 | ~0.5 GB | ~33 tok/s | maximum speed |
+| **65,536 (default)** | ~1.0 GB | **~30 tok/s** | chosen compromise |
+| 131,072 | ~2.1 GB | 25–29 tok/s | expert cache at 2048 MiB |
 
-Da sessione reale (contesto lungo ~14.6k token già in prompt): 23.8–25.5
-tok/s — la KV che cresce sottrae VRAM alla cache expert e aggiunge letture
-per token. Per cambiare: `llama-manager start --ctx 131072 --moe-cache-mib 2048`.
+From a real session (long context, ~14.6k prompt tokens already in):
+23.8–25.5 tok/s — growing KV removes VRAM from the expert cache and
+adds reads per token. To change: `llama-manager start --ctx 131072 --moe-cache-mib 2048`.
 
-## 3. Mappa della memoria: SSD, RAM, VRAM
+## 3. Memory map: SSD, RAM, VRAM
 
-| Dove | Cosa | Quanto | Note |
+| Where | What | How much | Notes |
 |---|---|---|---|
-| **SSD** | file GGUF (shard1 15.5 GB, ngram 21.7 GB, mmproj 0.9 GB) | 38 GB su disco | magazzino; letti una volta all'avvio |
-| **RAM host** | expert pinnati (`-lm none`) | ~13.7 GB | copiati da SSD all'avvio, pagine bloccate (`mlock`) |
-| **RAM (page cache)** | pagine della tabella n-gram | ~0.5 GB residenti | fault-in on-demand da SSD |
-| **VRAM** | pesi densi 1.81 GB + cache expert 3.0 GB + KV ~1.0 GB + buffer ~0.6 GB | ~7.4–8.1 GB misurati | + ~1.7 GB del desktop |
-| **VRAM (resto)** | — | — | gli expert freddi restano in RAM host |
+| **SSD** | GGUF files (shard1 15.5 GB, ngram 21.7 GB, mmproj 0.9 GB) | 38 GB on disk | the warehouse; read once at startup |
+| **Host RAM** | pinned experts (`-lm none`) | ~14 GB | copied from SSD at startup, pages locked (`mlock`) |
+| **RAM (page cache)** | n-gram table pages | ~0.5 GB resident | fault-in on demand from SSD |
+| **VRAM** | dense weights 1.81 GB + expert cache 3.0 GB + KV ~1.0 GB + buffers ~0.6 GB | ~7.4–8.1 GB measured | + ~1.7 GB of desktop |
+| **VRAM (rest)** | — | — | cold experts stay in host RAM |
 
-Risposte dirette alle domande tipiche:
+Direct answers to the usual questions:
 
-- **Offload su SSD?** Sì, a riposo: i file stanno su SSD. All'avvio gli
-  expert vengono letti da SSD **una volta** e pinnati in RAM; da lì in poi
-  i miss della cache salgono dalla RAM, non dal disco. La tabella n-gram
-  invece resta mmap su SSD e pagina solo ciò che serve (~0.5 GB residenti).
-- **RAM oltre la VRAM?** Sì, è il cuore della configurazione: ~14 GB di
-  expert pinnati in RAM host. Senza RAM a sufficienza ripiegare su
-  `-lm mmap` (pagine su disco/pagecache, upload più lenti ma misurati
-  comunque sopra 20 tok/s: 23.4).
-- **GTT/driver fallback**: con offload totale `-ngl 99` senza cache
-  (11.6 tok/s misurati) i 15.5 GB di pesi si distribuiscono tra VRAM e
-  GTT (RAM host mappata dalla GPU): tutto il traffico passa dal PCIe.
+- **SSD offload?** At rest, yes: all weights live as files on SSD. At
+  startup the experts are read from SSD **once** and pinned in RAM; from
+  then on cache misses rise from RAM, not from disk. The n-gram table
+  (21.7 GB) instead stays mmap'd on SSD and pages only what is needed
+  (~0.5 GB resident measured).
+- **RAM beyond VRAM?** Yes, it is the heart of the configuration:
+  ~14 GB of pinned experts in host RAM. Without enough RAM, fall back to
+  `-lm mmap` (pageable uploads are slower but were still measured above
+  20 tok/s here: 23.4).
+- **GTT/driver fallback**: with full offload `-ngl 99` and no cache
+  (11.6 tok/s measured) the 15.5 GB of weights split between VRAM and
+  GTT (host RAM mapped by the GPU): all traffic crosses PCIe.
 
-## 4. Perché è veloce: la MoE expert cache
+## 4. Why it is fast: the MoE expert cache
 
-Per token il motore deve leggere ~2.2 GB: 1.81 GB di pesi densi (sempre
-attivi) + ~0.37 GB di expert scelti (8 per layer × 41 layer). Due
-proprietà rendono una cache piccola sufficiente:
+Per token the engine must read ~2.2 GB: 1.81 GB of dense weights
+(always active) + ~0.37 GB of chosen experts (8 per layer × 41 layers).
+Two properties make a small cache sufficient:
 
-1. **Sparsità**: solo 8/256 expert per layer sono toccati a ogni passo;
-2. **Località (Zipf)**: gli stessi expert tornano di continuo tra un token
-   e l'altro. Una cache VRAM da 3072 MiB copre la quasi totalità degli
-   accessi caldi.
+1. **Sparsity**: only 8 of 256 experts per layer are touched per step;
+2. **Locality (Zipf)**: the same experts return token after token. A
+   3072 MiB VRAM cache covers nearly all hot accesses.
 
-Meccanica (implementazione in `src/llama-moe-cache.cpp`, doc in
-`docs/moe-cache.md` — è il meccanismo in stile Strata già mergiato in
-upstream; nessuna patch Strata esiste in locale su questa macchina):
+Mechanics (implementation in `src/llama-moe-cache.cpp`, docs in
+`docs/moe-cache.md` — the Strata-style mechanism already merged upstream;
+no local Strata copy exists on this machine):
 
-- **Hit**: matmul expert direttamente dalla VRAM, nessun trasferimento
-- **Miss**: l'expert viene uploadato dalla RAM pinnata via PCIe 4.0
-  (x8, ~16 GB/s), sostituisce l'expert più freddo, poi viene calcolato
-  su GPU. Con `--moe-cache-cpu-share 0` (nostro default) i miss non vengono
-  mai calcolati su CPU: misurato, farlo su CPU è più lento (share 0.95 →
-  16 tok/s) perché gli upload da RAM pinnata saturano già il link
-- **Prefill** (batch > 32 token): la cache viene bypassata, gli expert
-  necessari al batch vengono caricati a pipeline — è perché il prefill
-  lungo qui misura 229–295 tok/s
+- **Hit**: expert matmul directly from VRAM, no transfer
+- **Miss**: the expert uploads from pinned RAM over PCIe 4.0
+  (x8, ~16 GB/s), evicts the coldest entry, then computes on GPU.
+  With `--moe-cache-cpu-share 0` (our default) misses are never computed
+  on CPU: measured slower (share 0.95 → 16 tok/s) because pinned-RAM
+  uploads already saturate the link
+- **Prefill** (batches > 32 tokens): the cache is bypassed, experts
+  needed by the batch are uploaded per batch (pipelined) — which is why
+  long prefill measures 229–295 tok/s
 
-Prima (flag di shipping `-ngl 42 -cmoe`): gli expert venivano *calcolati*
-su CPU dagli mmap — 180 ms/token di soli expert, bound da compute del
-processore (E32), totale misurato 5.0 tok/s su questa macchina.
+Before (shipping flags `-ngl 42 -cmoe`): experts were *computed* on CPU
+from mmap — 180 ms/token of experts alone, bound by processor compute
+(E32), 5.0 tok/s total measured on this machine.
 
-Intorno alla cache contano anche:
+Around the cache also matter:
 
-- **KV q8_0**: dimezza VRAM e traffico della KV cache, liberando VRAM per
-  la cache expert (+25% misurato: 11.6 → 14.6 tok/s da sola)
-- **Flash attention** (`-fa 1`): +4% misurato
-- **MTP** (`--spec-type draft-mtp`): la testa MTP propone token, accettazione
-  misurata 0.52–0.73 (media ~2.5–2.8 token per passo verificato): +11–29%
-- **Thread**: default = core fisici (8 qui). 16 thread SMT: −50% in
-  generazione (misurato). Gli speculative ngram (`ngram-cache`,
-  `ngram-map-k4v`) sono risultati peggiori dell'MTP su questa macchina
-  (9.9–12.3 tok/s, accettazione 0.06–0.10): non usati.
+- **q8_0 KV**: halves KV traffic and VRAM vs f16, freeing VRAM for the
+  expert cache (+25% measured: 11.6 → 14.6 tok/s alone)
+- **Flash attention** (`-fa 1`): +4% measured
+- **MTP** (`--spec-type draft-mtp`): the MTP head proposes tokens,
+  measured acceptance 0.52–0.73 (mean ~2.5–2.8 tokens per verified pass):
+  +11–29%
+- **Threads**: default = physical cores (8 here). 16 SMT threads:
+  −50% in generation (measured). Ngram speculation variants
+  (`ngram-cache`, `ngram-map-k4v`) measured worse than MTP on this
+  machine (9.9–12.3 tok/s, acceptance 0.06–0.10): not used for qwen4.
 
-Sweep completo (ogni riga una misura vera, 256 token, temp 0):
-5.0 (shipping) · 5.7 (lm none) · 7.9 (ncmoe25, expert parziale CPU)
-· 11.6 (full GPU) · 14.6 (+KV q8) · 15.2 (+FA) · **30.0 (+MoE cache 4096)**
-· 29.2 (cache 2048) · 23.4 (cache con mmap pageable).
+Full sweep (each row a real measurement, 256 tokens, temp 0):
+5.0 (shipping) · 5.7 (lm none) · 7.9 (ncmoe25, partial CPU experts)
+· 11.6 (full GPU) · 14.6 (+q8 KV) · 15.2 (+FA) · **30.0 (+MoE cache 4096)**
+· 29.2 (cache 2048) · 23.4 (cache with pageable mmap).
 
-## 5. Configurazione finale (default del manager)
+## 5. Final configuration (qwen4 preset defaults)
 
 ```
 -m <shard1> --mmproj <mmproj> --no-mmproj-offload
@@ -161,53 +167,67 @@ Sweep completo (ogni riga una misura vera, 256 token, temp 0):
 --ple <ngram> --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080
 ```
 
-Flag per flag: `-ngl 99` tutti i layer (densi) su GPU · `-cmoe` expert in
-host RAM · `-lm none` expert pinnati · `--moe-cache-mib 3072` cache VRAM
-expert caldi (default regolabile via `--moe-cache-mib`) ·
-`-c/--ctx` lunghezza contesto · `-fa 1` flash attention ·
-`-ctk/-ctv q8_0` KV quantizzata · `--spec-type draft-mtp` speculazione MTP ·
-`--ple` tabella n-gram come shard · `--no-mmproj-offload` proiettore vision
-su CPU (risparmia VRAM).
+Flag by flag: `-ngl 99` all (dense) layers on GPU · `-cmoe` experts in
+host RAM · `-lm none` experts pinned · `--moe-cache-mib 3072` VRAM cache
+of hot experts (adjustable via `--moe-cache-mib`) ·
+`-c/--ctx` context length · `-fa 1` flash attention ·
+`-ctk/-ctv q8_0` quantized KV · `--spec-type draft-mtp` MTP speculation ·
+`--ple` n-gram table as shard · `--no-mmproj-offload` vision projector
+on CPU (saves VRAM). The Flint preset uses its own flag set
+(`-ncmoe 49`, cpu-share 0, f16 KV, `--spec-type ngram-map-k` — see
+`manager/server.go` and E43).
 
-Requisiti minimi: ~14 GB di RAM libera per gli expert pinnati (con meno,
-`-- -lm mmap` in passthrough). VRAM: serve che restino liberi ~6.5 GB
-(densi+cache+KV+buffer); il desktop qui ne occupa ~1.7 GB.
+Minimum requirements: ~14 GB of free RAM for pinned experts (less with
+`-- -lm mmap` passthrough). VRAM: ~6.5 GB must stay free
+(dense+cache+KV+buffers); the desktop here uses ~1.7 GB.
 
-## 6. Il manager (llama-manager)
+## 6. The manager (llama-manager)
 
-Installato solo via Nix: `nix profile install .#manager` (il wrapper
-imposta `LLAMA_SERVER_BIN` alla build Vulkan wrappata del flake).
+Installed only via Nix: `nix profile install .#manager` (the wrapper
+sets `LLAMA_SERVER_BIN` to the flake's wrapped Vulkan build).
 
 ```bash
-llama-manager download                  # modelli mancanti/stale, verifica SHA-256 in parallelo (bench: 3.0 GB/s aggregati su loopback)
-llama-manager start                     # default: 127.0.0.1:8080, ctx 65536, cache 3072
-llama-manager start --host 0.0.0.0      # espone in LAN
-llama-manager start --ctx 131072 --moe-cache-mib 2048
-llama-manager start -- --api-key SEKRET # arg extra a llama-server
-llama-manager status                    # pid + /health + /v1/models
-llama-manager stop                      # SIGTERM al solo gruppo registrato (verifica /proc), poi SIGKILL
-llama-manager opencode-config           # blocco provider per opencode.json
+llama-manager models                    # list presets (present/missing)
+llama-manager download                 # fetch default preset, verify SHA-256 (parallel across files)
+llama-manager download --all           # fetch every preset
+llama-manager start                    # ensure models, start, wait for /health
+llama-manager start --preset ista-qwen4-iq2s
+llama-manager start --host 0.0.0.0     # expose on the LAN (default 127.0.0.1)
+llama-manager status                   # pid + /health + /v1/models
+llama-manager stop                     # SIGTERM the recorded group, SIGKILL after 30s
+llama-manager opencode-config          # print the OpenCode provider block (manual merge)
+llama-manager opencode-install         # merge the block into opencode.json automatically (with .bak backup)
+llama-manager start -- --api-key SEKRET  # extra args after -- go to llama-server
 ```
 
-Note operative:
+`opencode-install` resolves the config path as `--config` flag, else
+`$XDG_CONFIG_HOME/opencode/opencode.json`, else
+`~/.config/opencode/opencode.json`. It preserves every other key,
+replaces only `providers.<key>`, writes atomically after a
+`<path>.bak` copy of the previous file, and is idempotent. Missing
+config file → created with the provider block. Invalid JSON → error,
+file untouched.
 
-- Directory modelli di default: `$LLAMA_MANAGER_MODELS_DIR`, poi
-  `/cache/models` (box Medion), poi `~/.local/share/llama-manager/models`.
-  Su questa macchina i file veri stanno in `~/models/qwen4-35b-a3b-gsq-rco/`
-  e in `~/.local/share/llama-manager/models/` ci sono symlink con i nomi
-  del manifest (lo shard2 del manifest è il file ngram rinominato).
-- Stato (pidfile+log): `~/.local/state/llama-manager/`
-  (`llama-server.log` contiene le misure per richiesta: cercare
-  `print_timing`).
-- Lo stop non tocca mai un `llama-server` estraneo: pidfile + verifica
-  cmdline `/proc` prima del segnale. Ciclo stop/restart reale verificato
-  (E42).
+Operational notes:
 
-## 7. Stato al 2026-12-13
+- Preset downloads land in `<models-dir>/<preset-id>/`. Models dir
+  resolution: `--models-dir`, `$LLAMA_MANAGER_MODELS_DIR`,
+  `/cache/models` when `/cache` exists (Medion boxes persist it), else
+  `~/.local/share/llama-manager/models`. On this machine the ISTA
+  preset's files are symlinks into `~/models/qwen4-35b-a3b-gsq-rco/`
+  (IQ2_S shard + ngram + mmproj); the other presets are real files.
+- State (pidfile + log): `~/.local/state/llama-manager/`
+  (`llama-server.log` holds per-request measures: search `print_timing`).
+- Stop never signals a foreign `llama-server`: pidfile + `/proc`
+  cmdline verification before the signal. Real stop/restart cycle
+  verified (E42).
 
-- Tag `llama-manager-v0.1.0` su main; CI (gate in `nixos/nix` + nix build
-  completo) verde sul run precedente, nuovo run partito al push del tag.
-- Server **fermo** al momento della scrittura (stop eseguito su richiesta
-  durante il tag). Riavvio: `llama-manager start`.
-- Evidenze complete: `rdna2/EVIDENCE.md` E37–E42. Numeri storici del piano
-  originale (proiezioni RX 6600 pre-acquisto): E30/E32/E33.
+## 7. State at 2026-12-16
+
+- Tag `llama-manager-v0.1.0` on main; multi-model catalog with Flint
+  as default preset (E43). Inkling 2 Mini tried and removed (17.5 tok/s,
+  looped compute-bound without MTP — documented in MODELLI.md as rejected).
+- Server **running** via `llama-manager start` (Flint, :8080, healthy).
+  Stop/start cycle verified on the real model (E42).
+- Full evidence: `rdna2/EVIDENCE.md` E37–E44. Historical numbers from
+  the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

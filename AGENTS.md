@@ -7,6 +7,10 @@ Rules that never bend (details in `MISSION.md` section 1): no ROCm or HIP anywhe
 the `llama-swap` container, lane containers, the RTX 3060 or the RTX 2080 SUPER; containers on x570 get
 `--memory 8g --cpus 8`; the model runs only in Medion boxes; every RX 6600 speed number says "projected".
 
+Documentation language: **English from 2026-12-16** (owner instruction;
+applies to all repo documentation written from now on — existing docs
+were translated the same day). Chat replies follow the user's language.
+
 ## Owner directive 2026-12-13 — speed goal, full autonomy (supersedes the restrictions above where they conflict)
 
 The owner orders, verbatim in substance: do everything autonomously and do

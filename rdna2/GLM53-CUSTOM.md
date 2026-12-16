@@ -1,144 +1,147 @@
-# GLM-5.3-Flash custom per RX 6600 — fattibilità, budget, piano
+# Custom GLM-5.3-Flash for the RX 6600 — feasibility, budget, plan
 
-Obiettivo owner (2026-12-14): GLM-5.3-Flash adattato a questa macchina
-**senza ridurre gli expert attivi per token** (top-8 resta), prunando solo
-quelli inutili per i suoi domini (Linux, Go, Rust, Godot, Blender) e
-quantizzando dopo. Questo file raccoglie i conti prima di qualsiasi lavoro.
+Owner goal (2026-12-14): adapt GLM-5.3-Flash to this machine **without
+reducing active experts per token** (top-8 stays), pruning only the
+experts useless for his domains (Linux, Go, Rust, Godot, Blender) and
+quantizing afterwards. This file collects the numbers before any work.
 
-## 1. Budget massimo utilizzabile (misurato su questa macchina, 2026-12-13)
+## 1. Maximum usable budget (measured on this machine, 2026-12-13)
 
-| Risorsa | Totale | Usabile per il modello | Note |
+| Resource | Total | Usable for the model | Notes |
 |---|---|---|---|
-| RAM | 32.017 MiB | **~24 GB pinnabili** comodi (~26 GB al limite) | OS+app desktop ~6 GB; ARC/pagecache ZFS si restringe sotto pressione |
-| VRAM | 8.176 MiB | ~6.4 GB liberi a riposo | desktop/compositore ~1.7 GB occupati |
-| SSD | 183 GB liberi | file modello fino a ~100 GB senza problemi | lettura una tantum all'avvio + paginazione ngram |
-| PCIe GPU | 4.0 x16 @16.0 GT/s (~32 GB/s teorici, verificato in sysfs 2026-12-16) | upload miss cache | il link non è il collo misurato: lo è la banda VRAM (224 GB/s) |
-| RAM bandwidth | ~20 GB/s assunti | traffico expert in miss | **assunzione non misurata** (classe DDR4 dual-channel) |
-| CPU | Ryzen 7 5700X, 16 thread | orchestrazione + eventuale compute miss su CPU | |
+| RAM | 32,017 MiB | **~24 GB pinnable** comfortably (~26 GB at the limit) | OS+desktop apps ~6 GB; ZFS ARC/pagecache shrinks under pressure |
+| VRAM | 8,176 MiB | ~6.4 GB free at rest | desktop/compositor ~1.7 GB occupied |
+| SSD | 183 GB free | model file up to ~100 GB no problem | one-time read at startup + ngram pagination |
+| GPU PCIe | 4.0 x16 @16.0 GT/s (~32 GB/s theoretical, verified in sysfs 2026-12-16) | cache-miss uploads | the link is not the measured bottleneck: VRAM bandwidth (224 GB/s) is |
+| RAM bandwidth | ~20 GB/s assumed | expert traffic on miss | **unmeasured assumption** (dual-channel DDR4 class) |
+| CPU | Ryzen 7 5700X, 16 threads | orchestration + optional CPU miss compute | |
 
-## 2. Il modello di partenza
+## 2. The starting model
 
-GLM-5.3-Flash (Z.ai): **320B totali / 18B attivi per token**, 42 layer MoE
-con **288 routed expert + 1 condiviso** per layer, top-8, FFN width 2048,
-3 layer densi, vision tower separata. Punteggi del modello intero:
-Terminal-Bench 2.1 **84.3%**, DeepSWE 63.4 (scheda ufficiale).
+GLM-5.3-Flash (Z.ai): **320B total / 18B active per token**, 42 MoE layers
+with **288 routed experts + 1 shared** per layer, top-8, FFN width 2048,
+3 dense layers, separate vision tower. Full-model scores:
+Terminal-Bench 2.1 **84.3%**, DeepSWE 63.4 (official card).
 
-Esiste già un prunato: **REAP50** (patrickbdevaney, 288→144 expert/layer,
-top-8 invariato): GGUF più piccola disponibile = IQ3_M da **72.1 GB** —
-già oltre la RAM di questa macchina.
+An existing pruned version: **REAP50** (patrickbdevaney, 288→144 experts/layer,
+top-8 unchanged): smallest GGUF = IQ3_M at **72.1 GB** — already beyond
+this machine's RAM.
 
-## 3. I conti: entrare in RAM vs girare a ≥20 tok/s
+## 3. The math: fitting RAM vs running at ≥20 tok/s
 
-Expert pinnati: la frazione expert dei ~320B è ~300B parametri (stima:
-densi/embed/vision ~20B). A quantizzazioni diverse, per stare in ~24 GB
-di expert pinnati serve tenere:
+Pinned experts: the expert fraction of ~320B is ~300B parameters
+(estimate: dense/embed/vision ~20B). At different quantizations, to stay
+within ~24 GB of pinned experts you must keep:
 
-| Quant expert | File intero (288 exp) | Expert tenuti per ≤24 GB pinnati | Pruning |
+| Expert quant | Full file (288 exp) | Experts kept for ≤24 GB pinned | Pruning |
 |---|---|---|---|
 | IQ3 (~3.4 bpw) | ~127 GB | ~54/288 | −81% |
 | IQ2 (~2.35 bpw) | ~88 GB | ~78/288 | −73% |
 | IQ1_M (~1.9 bpw) | ~71 GB | ~97/288 | −66% |
 
-(file intero a IQ2 ≈ 88 GB + densi; i totali GGUF pubblici confermano
-l'ordine: UD-IQ1_S intero 93.1 GB, REAP50 a IQ3_M 72.1 GB con metà expert.)
+(full file at IQ2 ≈ 88 GB + dense; public GGUF totals confirm the order:
+UD-IQ1_S full 93.1 GB, REAP50 at IQ3_M 72.1 GB with half the experts.)
 
-**Velocità (top-8 invariato, come richiesto):** gli attivi restano 18B/token
-in ogni scenario. Traffico minimo per token a IQ2 ≈ 18e9 × 2.35/8 ≈ **5.3 GB**
-letti da RAM/SSD; anche ipotizzando hit di cache VRAM generose, il traffico
-effettivo da RAM resta ~2.5–3.5 GB/token → **tetto ~6–8 tok/s in generazione**
-(stima da banda, non misura) e prefill limitato dagli upload per batch
-(~20 tok/s sull'ordine dei 512 token). Sotto la soglia di usabilità agentica
-interattiva (≥20 tok/s) **indipendentemente dal pruning**: il pruning
-riduce il footprint, non il traffico attivo.
+**Speed (top-8 unchanged, as requested):** actives stay 18B/token in
+every scenario. Traffic per token at IQ2 ≈ 18e9 × 2.35/8 ≈ **5.3 GB**
+read from RAM/SSD; even assuming generous VRAM-cache hits, effective
+RAM traffic stays ~2.5–3.5 GB/token → **ceiling ~6–8 tok/s in generation**
+(estimate from bandwidth, not a measurement) and prefill limited by
+per-batch uploads (~20 tok/s on the order of 512 tokens). Below the
+interactive-agentic usability threshold (≥20 tok/s) **regardless of
+pruning**: pruning reduces footprint, not active traffic.
 
-**Qualità attesa dal pruning:** dall'ablazione REAP su GLM-4.7-Flash
-(vLLM/Red Hat): a −25% expert la qualità standard è ~98–100% recuperata ma
-il reasoning cala già (GPQA recovery ~85%); a −50% recovery standard 83–85%
-e **reasoning 28–37%** (GPQA). Il nostro target (−66…−81%) è oltre il campo
-validato: atteso degrado severo su reasoning generale, mitigabile solo
-sui domini di calibrazione scelti (è il senso del custom).
+**Expected quality from pruning:** from the REAP ablation on
+GLM-4.7-Flash (vLLM/Red Hat): at −25% experts standard-task quality is
+~98–100% recovered but reasoning already drops (GPQA recovery ~85%);
+at −50% recovery is 83–85% standard and **reasoning 28–37%** (GPQA).
+Our target (−66…−81%) is beyond the studied range: severe degradation
+expected on general reasoning, mitigable only on the chosen calibration
+domains (that is the point of the custom build).
 
-## 4. Domini da non prunare (dai repository GitHub dell'owner)
+## 4. Domains not to prune (from the owner's GitHub repositories)
 
-Elenco account: `gsalucci` + `skea999` (verificato via API, 2026-12-14).
-Godot/Blender: nessun repo pubblico trovato (interesse dichiarato;
-`~/.config/blender` presente in locale).
+Accounts: `gsalucci` + `skea999` (verified via API, 2026-12-14).
+Godot/Blender: no public repos found (owner-stated interest;
+`~/.config/blender` present locally).
 
-**Primari — gli expert per questi domini vanno tenuti per costruzione**
-(calibrazione dedicata + quota protetta per dominio):
+**Primary — experts for these domains must be kept by construction**
+(dedicated calibration + protected quota per domain):
 
-- **Linux di sistema**: shell/bash, systemd, packaging (Alpine aports,
+- **Linux systems**: shell/bash, systemd, packaging (Alpine aports,
   Void xbps, Debian), kernel/boot (cmdline.d), Wayland/niri, networking
-  (wireguard, nginx, docker) — repo: feralos, feralos-aports,
+  (wireguard, nginx, docker) — repos: feralos, feralos-aports,
   assemble-cmdline, voidlinux-xbps-cache-proxy, ipad-second-screen
-- **Go**: feralos (riscrittura Go), assemble-cmdline, feralos-dbus-audit,
+- **Go**: feralos (Go rewrite), assemble-cmdline, feralos-dbus-audit,
   feralos-dbus-nix-resolve
 - **Rust**: ursine, feralos-assistant, desktop-settings (iced GUI),
   execfilter, log-notify
-- **C/C++ sistemi**: questo fork llama.cpp, embedded/reverse engineering
-  (h713-projector-root, kindle/ipad toolchain)
-- **Python**: HoTSPyBot (OpenCV), tooling di automazione
-- **Godot**: GDScript + GDExtension C++ (dichiarato dall'owner;
-  corpus da documentazione/esempi ufficiali Godot)
-- **Blender**: bpy API, scripting, nodi/geometria (dichiarato;
-  corpus da documentazione/esempi ufficiali Blender)
+- **C/C++ systems**: this llama.cpp fork, embedded/reverse engineering
+  (h713-projector-root, kindle/ipad toolchains)
+- **Python**: HoTSPyBot (OpenCV), automation tooling
+- **Godot**: GDScript + GDExtension C++ (owner-stated; corpus from
+  official Godot docs/examples)
+- **Blender**: bpy API, scripting, nodes/geometry (owner-stated;
+  corpus from official Blender docs/examples)
 
-**Secondari — mantenere una quota, non azzerare:**
+**Secondary — keep a quota, do not zero out:**
 
 - Web frontend/backend (Vue/TypeScript/Node, RTMP streaming, Spring Boot):
   streamplatform, budgetApp, redsen-interview
-- Ragionamento generale + italiano/inglese: una fetta di calibrazione
-  generale per non collassare la chat fuori dai domini primari
+- General reasoning + Italian/English: a general calibration slice so
+  chat outside the domains does not collapse
 
-**Mai prunare (strutturale):** expert condiviso, layer densi, router,
-embedding, vision tower/mmproj.
+**Never prune (structural):** shared expert, dense layers, router,
+embeddings, vision tower/mmproj.
 
-## 5. Come si fa (metodo REAP, adattato)
+## 5. How to do it (REAP method, adapted)
 
-1. **Calibrazione**: corpus dai repo sopra (codice vero, non dati generici):
-   campioni da 512–4096 token da Go/Rust/shell/C++/Python/GDScript/bpy +
-   una fetta generale. L'ablazione vLLM mostra che **la scelta del dataset
-   conta ~10× il numero di campioni**: la mira di dominio è il valore del custom.
-2. **Profiling**: punteggio REAP per expert = media su token di
-   `peso_router × ‖output_expert‖`, per layer (metodo in arXiv:2510.13999;
-   tool upstream `tools/moe-pruning/` in llama.cpp recente — **assente nel
-   nostro albero b13083**: serve patch di conteggio in `build_moe_ffn` nel fork,
-   o port del tool; il tool upstream è Python, vietato dalle nostre regole
-   per codice scritto da noi → implementazione in C++ nel fork o Go).
-3. **Keep-list per dominio**: unione degli expert top-k per ciascun dominio
-   primario (non solo classifica globale), target ~78–97 expert/layer
-   a seconda della quantizzazione scelta (tabella §3), top-8 invariato.
-4. **Slice**: rimuovere le righe expert da `ffn_gate/up/down_exps`,
-   rimappare le righe del router `ffn_gate_inp`, patchare `expert_count`
-   nei metadata GGUF. Sulle quantizzazioni i blocchi sono per-riga: sicuro.
-   Punto di partenza consigliato: il REAP50 esistente come validazione del
-   metodo a −50%, poi spingere oltre solo se la qualità tiene.
-5. **Quantizzare dopo il pruning** (mai prima): expert a IQ2/IQ1_M,
-   densi a Q4/Q6 (mai prunati né troppo compressi).
-6. **Validazione prima di sostituire qualsiasi default**: perplexity su
-   testo tenuto fuori, known-answers del repo (`harness/known-answers/`),
-   smoke coding reali (patch Go che compila, crate Rust che compila,
-   script GDScript, script bpy) contro Qwen4 IQ3 attuale.
-7. **Serving**: stesse flag della MoE cache (`-cmoe -lm none
-   --moe-cache-mib 3072`, ctx 65536, KV q8_0 o f16 a seconda della
-   calibrazione qualità/velocità).
+1. **Calibration**: corpus from the repos above (real code, not generic
+   data): samples of 512–4096 tokens from Go/Rust/shell/C++/Python/
+   GDScript/bpy + a general slice. The vLLM ablation shows **dataset
+   choice matters ~10× sample count**: domain targeting is the value
+   of the custom build.
+2. **Profiling**: REAP saliency per expert = mean over calibration tokens
+   of `router_weight × ‖expert_output‖`, per layer (method in
+   arXiv:2510.13999; upstream tool `tools/moe-pruning/` in recent
+   llama.cpp — **absent from our pinned b13083 tree**: a counting patch
+   in `build_moe_ffn` in the fork is needed, or a port of the tool;
+   the upstream tool is Python, banned by our rules for code we write →
+   implement in C++ in the fork or in Go).
+3. **Per-domain keep-lists**: union of top experts per primary domain
+   (not only the global ranking), target ~78–97 experts/layer depending
+   on the chosen quantization (table §3), top-8 unchanged.
+4. **Slicing**: remove expert rows from `ffn_gate/up/down_exps`,
+   remap router rows `ffn_gate_inp`, patch `expert_count` metadata.
+   On quantized tensors blocks are per-row: safe. Recommended starting
+   point: the existing REAP50 as method validation at −50%, then push
+   further only if quality holds.
+5. **Quantize after pruning** (never before): experts at target
+   IQ2/IQ1_M, dense at Q4/Q6 (never pruned nor over-compressed).
+6. **Validate before replacing any default**: perplexity on held-out
+   domain text, repo known-answers (`harness/known-answers/`), real
+   coding smoke tasks (a Go patch that compiles, a Rust crate that
+   compiles, a GDScript, a bpy script) against current Qwen4 IQ3.
+7. **Serving**: same MoE-cache flags (`-cmoe -lm none
+   --moe-cache-mib 3072`, ctx 65536, q8_0 or f16 KV depending on the
+   quality/speed calibration).
 
-## 6. Verdetto
+## 6. Verdict
 
-- **Fa fattibilità tecnica: sì.** Metodo e tooling esistono (REAP, REAP50
-  pubblicato, moe-scalpel), il nostro build supporta già architetture
-  simili e la MoE cache.
-- **Fa velocità ≥20 tok/s: no** (stima dai conti §3: ~6–8 tok/s generose,
-  prefill ~20 tok/s). Con top-8 intatto — vincolo dell'owner — il traffico
-  per token non scende sotto i ~2.5 GB effettivi.
-- **Fa qualità generalista: no** a −73% di expert (reasoning atteso molto
-  degradato). Fa invece senso come **modello specialista di dominio**
-  (i suoi domini primari sopravvivono per costruzione alla calibrazione),
-  da usare offline o con supervisione, non come agente principale.
-- La rosa operativa resta **Qwen4 / Flint** (~3B attivi; Inkling 2 Mini
-  scartato dopo prova locale a 17.5 tok/s, vedi MODELLI.md):
-  è la classe che su questa macchina supera i 20 tok/s con margine.
+- **Technical feasibility: yes.** Method and tooling exist (REAP,
+  published REAP50, moe-scalpel), our build already supports similar
+  architectures and the MoE cache.
+- **≥20 tok/s speed: no** (estimate from §3 math: ~6–8 tok/s generous,
+  prefill ~20 tok/s). With top-8 intact — owner's constraint — traffic
+  per token does not drop below ~2.5 GB effective.
+- **Generalist quality: no** at −73% experts (reasoning expected severely
+  degraded). It does make sense as a **domain specialist** (its primary
+  domains survive by construction through calibration), for offline or
+  supervised use, not as the main agent.
+- The operating shortlist remains **Qwen4 / Flint** (~3B active; Inkling
+  2 Mini discarded after a local trial at 17.5 tok/s, see MODELLI.md):
+  it is the class that exceeds 20 tok/s on this machine with margin.
 
-Fonti: schede HF (API `?blobs=true` per le dimensioni), ablazione REAP
-vLLM/Red Hat, playbook inference-optimization, card REAP50
-(patrickbdevaney), repo GitHub gsalucci/skea999. Accesso: 2026-12-13/14.
+Sources: HF cards (API `?blobs=true` for sizes), vLLM/Red Hat REAP
+ablation, inference-optimization playbook, REAP50 card
+(patrickbdevaney), GitHub repos gsalucci/skea999. Accessed: 2026-12-13/14.

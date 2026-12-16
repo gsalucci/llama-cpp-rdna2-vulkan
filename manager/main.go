@@ -28,6 +28,7 @@ commands:
   stop             stop the recorded llama-server (SIGTERM, then SIGKILL)
   status           pidfile + process + /health + /v1/models
   opencode-config  print the OpenCode provider block (merge under "providers")
+  opencode-install merge the provider block into opencode.json automatically
   version          print manager and llama-server versions
 
 flags (after the command):
@@ -68,6 +69,8 @@ func main() {
 		err = cmdStatus(os.Args[2:])
 	case "opencode-config":
 		err = cmdOpencodeConfig(os.Args[2:])
+	case "opencode-install":
+		err = cmdOpencodeInstall(os.Args[2:])
 	case "version":
 		err = cmdVersion()
 	case "-h", "--help", "help":
@@ -321,6 +324,29 @@ func cmdStatus(args []string) error {
 	return nil
 }
 
+func resolveProvider(presetID, aliasF string, ctxF int) (*modelPreset, string, int, error) {
+	id := presetID
+	if id == "" {
+		id = defaultPresetID
+	}
+	preset, err := presetByID(id)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	alias := aliasF
+	if alias == "" {
+		alias = preset.Alias
+	}
+	return preset, alias, orDefault(ctxF, preset.Ctx), nil
+}
+
+func providerKeyFor(p *modelPreset) string {
+	if p.Arch == archQwen4 {
+		return "llama-rdna2"
+	}
+	return p.ID
+}
+
 func cmdOpencodeConfig(args []string) error {
 	fs := flag.NewFlagSet("opencode-config", flag.ContinueOnError)
 	host := fs.String("host", defaultHost, "host OpenCode should dial")
@@ -331,28 +357,46 @@ func cmdOpencodeConfig(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	id := *presetID
-	if id == "" {
-		id = defaultPresetID
-	}
-	preset, err := presetByID(id)
+	preset, a, ctx, err := resolveProvider(*presetID, *alias, *ctxLen)
 	if err != nil {
 		return err
 	}
-	a := *alias
-	if a == "" {
-		a = preset.Alias
-	}
-	ctx := orDefault(*ctxLen, preset.Ctx)
-	providerKey := "llama-rdna2"
-	if preset.Arch != "qwen4" {
-		providerKey = preset.ID
-	}
-	s, err := opencodeProvider(*host, *port, a, preset.Display, providerKey, ctx)
+	s, err := opencodeProvider(*host, *port, a, preset.Display, providerKeyFor(preset), ctx)
 	if err != nil {
 		return err
 	}
 	fmt.Println(s)
+	return nil
+}
+
+func cmdOpencodeInstall(args []string) error {
+	fs := flag.NewFlagSet("opencode-install", flag.ContinueOnError)
+	cfgPath := fs.String("config", "", "opencode.json path (default: $XDG_CONFIG_HOME/opencode/ or ~/.config/opencode/)")
+	host := fs.String("host", defaultHost, "host OpenCode should dial")
+	port := fs.Int("port", defaultPort, "server port")
+	presetID := fs.String("preset", "", "preset id (default: "+defaultPresetID+")")
+	alias := fs.String("model-id", "", "model id (default: preset alias; must match start)")
+	ctxLen := fs.Int("ctx", 0, "context limit to advertise (0 = preset default)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	preset, a, ctx, err := resolveProvider(*presetID, *alias, *ctxLen)
+	if err != nil {
+		return err
+	}
+	path := *cfgPath
+	if path == "" {
+		path = defaultOpencodeConfigPath()
+	}
+	_, statErr := os.Stat(path)
+	inner := providerInner(*host, *port, a, preset.Display, ctx)
+	if err := installOpencodeProvider(path, providerKeyFor(preset), inner); err != nil {
+		return err
+	}
+	fmt.Printf("installed provider %q (model %s, baseURL %s) into %s\n", providerKeyFor(preset), a, baseURL(*host, *port), path)
+	if statErr == nil {
+		fmt.Printf("previous file backed up to %s.bak\n", path)
+	}
 	return nil
 }
 

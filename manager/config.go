@@ -96,36 +96,109 @@ func baseURL(bindHost string, port int) string {
 	return fmt.Sprintf("http://%s:%d/v1", urlHost(bindHost), port)
 }
 
+func providerInner(bindHost string, port int, alias, display string, ctxLen int) map[string]any {
+	return map[string]any{
+		"name":    "llama.cpp RDNA2 (RX 6600)",
+		"package": "aisdk:@ai-sdk/openai-compatible",
+		"settings": map[string]any{
+			"baseURL": baseURL(bindHost, port),
+		},
+		"models": map[string]any{
+			alias: map[string]any{
+				"name": display,
+				"capabilities": map[string]any{
+					"tools":  true,
+					"input":  []string{"text", "image"},
+					"output": []string{"text"},
+				},
+				"limit": map[string]any{
+					"context": ctxLen,
+					"output":  8192,
+				},
+			},
+		},
+	}
+}
+
 // opencodeProvider renders the provider block to merge into the top-level
 // "providers" object of opencode.json (format verified against the installed
 // OpenCode v2 config: package aisdk:@ai-sdk/openai-compatible, settings.baseURL).
 func opencodeProvider(bindHost string, port int, alias, display, providerKey string, ctxLen int) (string, error) {
 	provider := map[string]any{
-		providerKey: map[string]any{
-			"name":    "llama.cpp RDNA2 (RX 6600)",
-			"package": "aisdk:@ai-sdk/openai-compatible",
-			"settings": map[string]any{
-				"baseURL": baseURL(bindHost, port),
-			},
-			"models": map[string]any{
-				alias: map[string]any{
-					"name": display,
-					"capabilities": map[string]any{
-						"tools":  true,
-						"input":  []string{"text", "image"},
-						"output": []string{"text"},
-					},
-					"limit": map[string]any{
-						"context": ctxLen,
-						"output":  8192,
-					},
-				},
-			},
-		},
+		providerKey: providerInner(bindHost, port, alias, display, ctxLen),
 	}
 	b, err := json.MarshalIndent(provider, "", "  ")
 	if err != nil {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// defaultOpencodeConfigPath resolves opencode.json: $XDG_CONFIG_HOME/opencode/
+// opencode.json, else ~/.config/opencode/opencode.json.
+func defaultOpencodeConfigPath() string {
+	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
+		return filepath.Join(x, "opencode", "opencode.json")
+	}
+	return filepath.Join(homeDir(), ".config", "opencode", "opencode.json")
+}
+
+// installOpencodeProvider merges one provider entry into the opencode config
+// at path: other top-level keys and providers are preserved, the previous
+// file is copied to path+".bak", and the write is atomic (temp + rename in
+// the same directory). A missing file is created; invalid JSON is an error
+// and leaves the file untouched. Idempotent for the same input.
+func installOpencodeProvider(path, providerKey string, inner map[string]any) error {
+	data, err := os.ReadFile(path) //nolint:gosec // path is the operator-chosen opencode config location
+	exists := err == nil
+	root := map[string]any{}
+	if exists {
+		if jerr := json.Unmarshal(data, &root); jerr != nil {
+			return fmt.Errorf("parsing %s: %w (file untouched)", path, jerr)
+		}
+		if root == nil {
+			root = map[string]any{}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	providers, _ := root["providers"].(map[string]any)
+	if providers == nil {
+		providers = map[string]any{}
+	}
+	providers[providerKey] = inner
+	root["providers"] = providers
+
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return err
+	}
+	out = append(out, '\n')
+
+	dir := filepath.Dir(path)
+	if merr := os.MkdirAll(dir, 0o750); merr != nil {
+		return merr
+	}
+	if exists {
+		if berr := os.WriteFile(path+".bak", data, 0o600); berr != nil { //nolint:gosec // backup sits next to the operator-chosen config path
+			return fmt.Errorf("backing up %s: %w", path, berr)
+		}
+	}
+	tmp, err := os.CreateTemp(dir, ".opencode-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }() // temp file created by us in the target dir; gone after rename
+	if _, err := tmp.Write(out); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpName, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
 }

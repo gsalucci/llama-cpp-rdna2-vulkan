@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -247,6 +248,101 @@ func TestOpencodeProviderJSON(t *testing.T) {
 	limit := m["limit"].(map[string]any)
 	if limit["context"] != float64(65536) {
 		t.Fatalf("context limit: %v", limit["context"])
+	}
+}
+
+func TestInstallOpencodeProvider(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "opencode.json")
+	orig := []byte("{\n  \"theme\": \"dark\",\n  \"providers\": {\"ollama\": {\"name\": \"Ollama\"}},\n  \"model\": \"keep/me\"\n}\n")
+	if err := os.WriteFile(path, orig, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inner := providerInner("127.0.0.1", 8080, "flint-40b", "Flint-v1.1 IQ2_XXS (Vulkan)", 65536)
+	if err := installOpencodeProvider(path, "unsloth-flint-iq2xxs", inner); err != nil {
+		t.Fatal(err)
+	}
+	bak, err := os.ReadFile(path + ".bak")
+	if err != nil || !bytes.Equal(bak, orig) {
+		t.Fatalf("backup mismatch: err=%v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root map[string]any
+	if jerr := json.Unmarshal(data, &root); jerr != nil {
+		t.Fatal(jerr)
+	}
+	if root["theme"] != "dark" || root["model"] != "keep/me" {
+		t.Fatalf("existing keys not preserved: %v", root)
+	}
+	providers := root["providers"].(map[string]any)
+	if _, ok := providers["ollama"]; !ok {
+		t.Fatalf("existing provider ollama lost: %v", providers)
+	}
+	if _, ok := providers["unsloth-flint-iq2xxs"]; !ok {
+		t.Fatalf("new provider missing: %v", providers)
+	}
+	// Idempotent: installing the same block again yields identical bytes.
+	if ierr := installOpencodeProvider(path, "unsloth-flint-iq2xxs", inner); ierr != nil {
+		t.Fatal(ierr)
+	}
+	data2, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data2, data) {
+		t.Fatalf("second install not idempotent:\n%s\n---\n%s", data, data2)
+	}
+}
+
+func TestInstallOpencodeProviderCreatesAndRejectsInvalid(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sub", "opencode.json")
+	inner := providerInner("127.0.0.1", 8080, "qwen4-35b-a3b", "Qwen4-35B-A3B IQ2_S (Vulkan)", 65536)
+	if err := installOpencodeProvider(path, "llama-rdna2", inner); err != nil {
+		t.Fatalf("create missing: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("created file missing: %v", err)
+	}
+	if _, err := os.Stat(path + ".bak"); !os.IsNotExist(err) {
+		t.Fatalf("no backup expected for a newly created file, stat err=%v", err)
+	}
+
+	bad := filepath.Join(dir, "bad.json")
+	badBytes := []byte("not json {")
+	if err := os.WriteFile(bad, badBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installOpencodeProvider(bad, "llama-rdna2", inner); err == nil {
+		t.Fatal("invalid JSON must error")
+	}
+	got, _ := os.ReadFile(bad)
+	if !bytes.Equal(got, badBytes) {
+		t.Fatalf("invalid file was modified: %s", got)
+	}
+}
+
+func TestCmdOpencodeInstall(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "opencode.json")
+	out, err := captureStdout(t, func() error {
+		return cmdOpencodeInstall([]string{"--config", path, "--preset", "ista-qwen4-iq2s", "--port", "9999"})
+	})
+	if err != nil {
+		t.Fatalf("cmdOpencodeInstall: %v (out=%s)", err, out)
+	}
+	if !strings.Contains(out, "installed provider") || !strings.Contains(out, "llama-rdna2") {
+		t.Fatalf("output: %q", out)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "qwen4-35b-a3b") || !strings.Contains(string(data), "http://127.0.0.1:9999/v1") {
+		t.Fatalf("installed config: %s", data)
 	}
 }
 

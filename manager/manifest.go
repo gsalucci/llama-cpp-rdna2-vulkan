@@ -30,6 +30,8 @@ const (
 
 	ukisaiMmprojName = "mmproj-BF16.gguf"
 	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
+	tielModelName    = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
+	trinityModelName = "Trinity-Mini-Q4_K_M.gguf"
 )
 
 type modelFile struct {
@@ -94,6 +96,28 @@ var modelCatalog = []modelPreset{
 				SHA256: "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd", Size: 11904874240},
 		},
 		Main: flintModelName, Ctx: 65536, MoeCache: 4096,
+	},
+	{
+		ID: "tiel-coder-q3xl", Display: "Tiel-Coder-35B-A3B Q3_K_XL (Vulkan)", Arch: archQwen4,
+		Alias:   "tiel-coder-35b",
+		BaseURL: "https://huggingface.co/peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP/resolve/main",
+		Files: []modelFile{
+			{Remote: tielModelName, Name: tielModelName,
+				SHA256: "46b8fbeba6e888c9a101e49cc717baa9bb8dfa0d203ec7b3185288159543ec14", Size: 17234935648},
+		},
+		Main: tielModelName, Ctx: 65536, MoeCache: 3072,
+	},
+	{
+		// IQ2_XXS was tested and rejected (E49): its reasoning never terminates.
+		// Q4_K_M is the smallest verified-coherent quant.
+		ID: "trinity-mini-q4km", Display: "Trinity-Mini Q4_K_M (Vulkan)", Arch: archQwen4,
+		Alias:   "trinity-mini",
+		BaseURL: "https://huggingface.co/arcee-ai/Trinity-Mini-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: trinityModelName, Name: trinityModelName,
+				SHA256: "7c2f0f2991923c21baee495340b79feb2a124b1c93b57dea0652f8aa27ba08e8", Size: 15935808352},
+		},
+		Main: trinityModelName, Ctx: 65536, MoeCache: 3072,
 	},
 }
 

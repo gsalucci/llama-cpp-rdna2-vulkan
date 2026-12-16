@@ -243,7 +243,55 @@ parameters, but **not active ones per token**: the router keeps picking
   hardware. It stays out of the shortlist; the shortlist models have
   ~3B active, 6× less traffic per token.
 
-## Synthesis for our hardware
+## Other families from forums and benchmarks (2026-12-16 scan)
+
+Search across benchmark aggregators and community forums (Reddit
+r/LocalLLaMA, HF discussions) for families outside the shortlist that
+fit 8GB VRAM + 32GB RAM with the MoE cache and could beat the anchors
+on Linux/coding/agentic work. No downloads were made for this scan.
+
+### Gemma 4 26B A4B (Google) — viable third preset candidate
+
+- 26B total / 4B active MoE, multimodal; **supported in our pinned build**
+  (LLM_ARCH_GEMMA4, src/llama-arch.cpp)
+- Scores: Terminal-Bench 2.0 **42.9%** (independent gist comparison:
+  Qwen3.6-27B dense 59.3, Qwen3.6-35B-A3B 51.5 in the same table — below
+  both Qwen MoEs); LiveCodeBench v6 **77.1%** (Unsloth card)
+- GGUF (Unsloth): UD-IQ2_XXS **9.9 GB** single file, UD-Q2_K_XL 10.5 GB,
+  Q4_K_M not listed in smallest (Q4_0 ~15.6 GB per community guides);
+  a separate 0.5 GB MTP draft file exists in the repo
+- Fit: experts at IQ2 ≈ 8 GB pinned — comfortable; active traffic
+  ~4B params ≈ 1.2 GB/token at IQ2 → estimated 25–35 tok/s class
+  (projection, unmeasured here). Mixed community reports on local
+  quality (one strongly negative Reddit report on UD-Q4_K_M).
+- Verdict: plausible third preset if a Google-family option is wanted;
+  below Qwen4 on TB 2.0, above on LCB. Needs a local bench before adoption.
+
+### Tiel-Coder-35B-A3B (community fine-tune of Ornith-1.5)
+
+- 35B total / 3B active class (Ornith-1.5 base, peculiar-ragdoll)
+- Claims: author reports parity with "Opus 4.6 medium" on their own
+  real-life SWE bench; Reddit reports are mixed. **Author's own warning:
+  the 2-bit quant "gives up real ability, and struggles with agentic
+  coding"** — minimum sensible quant is UD-IQ3_XXS (13.6 GB) or Q3_K_XL (17.2 GB);
+  UD-Q2_K_XL is 12.7 GB
+- Format risk: GGUF-MTP repo built for a TurboQuant llama.cpp fork;
+  base arch support in our pin unverified (no "ornith" arch string in
+  src/llama-arch.cpp — likely a Qwen-MoE reuse, to verify before any test)
+- Fit: IQ3 experts ~11 GB pinned — comfortable. Quality claims are
+  single-source and unverified here.
+- Verdict: experimental only; do not adopt without independent scores
+  and a local arch-support check.
+
+### Trinity Mini (Arcee AI)
+
+- ~26B total / ~3B active MoE (official arcee-ai GGUFs)
+- GGUF: IQ2_XXS **6.6 GB**, IQ2_S 7.6 GB, Q2_K 9.4 GB — smallest in class
+- No published Terminal-Bench/SWE-bench scores found in this pass:
+  quality unverified. Listed for completeness; not a candidate until
+  scored evidence exists.
+
+### Synthesis for our hardware
 
 1. **Flint 40B-A2.5B Q4_K_M** — best agentic candidate: specialized,
    consumer-GPU recipe already validated with MoE cache, build-supported,

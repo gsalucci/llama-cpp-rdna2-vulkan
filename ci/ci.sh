@@ -143,7 +143,7 @@ bash ci/docs_check.sh || fail "docs check failed"
 
 echo "=== actionlint (workflow validity, blocking when available) ==="
 if command -v actionlint >/dev/null 2>&1; then
-  actionlint .github/workflows/ci.yml || fail "actionlint failed on ci.yml"
+  actionlint .github/workflows/ci.yml .github/workflows/nix.yml || fail "actionlint failed on the workflow files"
   ok "actionlint passed"
 else
   echo "WARN: actionlint not found — skipping (install: nix shell nixpkgs#actionlint)"

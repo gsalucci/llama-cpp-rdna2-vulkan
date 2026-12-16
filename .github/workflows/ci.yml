@@ -1,9 +1,27 @@
 name: CI
 
+# Path-filtered: this workflow (gate/shellcheck/docs) runs only when the
+# manager package, the CI scripts, or the workflows themselves change.
+# The Nix packaging build lives in .github/workflows/nix.yml with its own
+# path filter. Docs-only pushes (rdna2/*.md) trigger neither workflow.
 on:
   push:
     branches: [main]
+    paths:
+      - 'manager/**'
+      - 'ci/**'
+      - '.githooks/**'
+      - '.gitleaks.toml'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/nix.yml'
   pull_request:
+    paths:
+      - 'manager/**'
+      - 'ci/**'
+      - '.githooks/**'
+      - '.gitleaks.toml'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/nix.yml'
   workflow_dispatch:
 
 permissions:
@@ -61,22 +79,3 @@ jobs:
       - uses: actions/checkout@v4
       - name: Docs link/path check
         run: bash ci/docs_check.sh
-
-  # Nix packaging job: build the bare Go binary, the hermetic smoke check
-  # and the full wrapped manager (Mesa + llama.cpp Vulkan build from the
-  # flake; on hosted runners this is the long pole, hence 90 minutes).
-  nix:
-    name: nix build (manager bin + smoke check + wrapped manager)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build manager derivations
-        run: |
-          docker run --privileged --rm -v "$PWD:/src" -w /src nixos/nix:latest sh -c '
-            git config --global --add safe.directory /src &&
-            mkdir -p ~/.config/nix &&
-            printf "experimental-features = nix-command flakes\n" > ~/.config/nix/nix.conf &&
-            nix build .#llama-manager-bin .#checks.x86_64-linux.manager .#manager -L &&
-            nix eval .#apps.x86_64-linux.manager.program &&
-            nix run .#manager -- version'

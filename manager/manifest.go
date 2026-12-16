@@ -73,7 +73,7 @@ var modelCatalog = []modelPreset{
 			{Remote: "mmproj-Qwen4-35B-A3B-BF16.gguf", Name: mmprojName,
 				SHA256: "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a", Size: 902822048},
 		},
-		Main: shard1Name, Ple: shard2Name, Mmproj: mmprojName, Ctx: 65536, MoeCache: 3072,
+		Main: shard1Name, Ple: shard2Name, Mmproj: mmprojName, Ctx: 131072, MoeCache: 2048,
 	},
 	{
 		ID: "ukisai-qwen4-iq2xxs", Display: "Swift-Qwen4-35B-A3B IQ2_XXS (Vulkan)", Arch: archQwen4,
@@ -87,7 +87,7 @@ var modelCatalog = []modelPreset{
 			{Remote: ukisaiMmprojName, Name: ukisaiMmprojName,
 				SHA256: "1cc9c43b7d4eaa61d72849cd96ea6c9d3728ddaf4b021ef5cb5a0afe010e013c", Size: 902822016},
 		},
-		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 65536, MoeCache: 3072,
+		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 131072, MoeCache: 2048,
 	},
 	{
 		ID: "unsloth-flint-iq2xxs", Display: "Flint-v1.1 IQ2_XXS (Vulkan)", Arch: archFlint,
@@ -97,7 +97,7 @@ var modelCatalog = []modelPreset{
 			{Remote: flintModelName, Name: flintModelName,
 				SHA256: "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd", Size: 11904874240},
 		},
-		Main: flintModelName, Ctx: 65536, MoeCache: 4096,
+		Main: flintModelName, Ctx: 131072, MoeCache: 2048,
 	},
 	{
 		ID: "tiel-coder-q3xl", Display: "Tiel-Coder-35B-A3B Q3_K_XL (Vulkan)", Arch: archQwen4,

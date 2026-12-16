@@ -411,3 +411,10 @@ Catalog: tiel-coder-q3xl added; trinity-mini preset points at Q4_K_M; the unusab
 
 ## E50 — 2026-12-17 — fast small model: Ling-mini-2.0 Q4_K_M at 68-70 tok/s (target 60)
 Owner asked for a smaller/simpler but much faster model, at least 60 tok/s. Candidate: inclusionAI/Ling-mini-2.0 (16B total / 1.4B active MoE, 32k trained context, arch bailingmoe supported by the pinned build). Downloaded Q4_K_M (9.9 GB, HF sha ebdd2df3… verified). Measured on the RX 6600 (512-token prose gen, temp 0): full offload 67.8, cache 3072 63.6, **cache 4096: 70.0** tok/s (prompt 122 tok/s with cache), ub256 67.2. Known-answers: **8/10 exact** (fails KA-04 remainder, KA-07 code token) — expected for its size, acceptable for a "small and fast" tier. Flint server stopped for the sweep (VRAM shared), Ling preset added to the catalog (generic flag branch: no MTP assumption for non-qwen4/flint models; the qwen4 branch keeps its MTP flags), MoeCache default 4096, ctx 32768 (model's trained context). Target ≥60 tok/s met.
+
+## E51 — 2026-12-17 — maximum practical context measured: 131072 default for qwen4/flint presets
+Owner needs maximum context for development. Measured on the RX 6600 (512-token gen after load, temp 0):
+- Flint c131072 f16 KV cache2048: 28.7 tok/s (prefill 43). Flint c131072 q8 KV: 30.1 (prefill 44) -> q8 KV wins at long context.
+- ISTA Qwen4 IQ2_S c131072 cache2048 q8 KV: 30.5 tok/s.
+- ISTA Qwen4 c196608 cache1024: **14.2 tok/s** (prefill 12) — collapse at 192k, not usable.
+Previous default was 65536 (~34 tok/s). 131072 costs ~12-15% generation speed and doubles usable context; 192k is the cliff. Manager preset defaults updated: ista-qwen4-iq2s, ukisai-qwen4-iq2xxs, unsloth-flint-iq2xxs -> ctx 131072 with MoE cache 2048; tiel/trinity stay 65536 (not measured at 128k), ling stays 32768 (trained max). Override per run with --ctx/--moe-cache-mib.

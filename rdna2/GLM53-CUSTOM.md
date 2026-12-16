@@ -12,7 +12,7 @@ quantizzando dopo. Questo file raccoglie i conti prima di qualsiasi lavoro.
 | RAM | 32.017 MiB | **~24 GB pinnabili** comodi (~26 GB al limite) | OS+app desktop ~6 GB; ARC/pagecache ZFS si restringe sotto pressione |
 | VRAM | 8.176 MiB | ~6.4 GB liberi a riposo | desktop/compositore ~1.7 GB occupati |
 | SSD | 183 GB liberi | file modello fino a ~100 GB senza problemi | lettura una tantum all'avvio + paginazione ngram |
-| PCIe GPU | 4.0 x8 (~16 GB/s teorici) | upload miss cache | |
+| PCIe GPU | 4.0 x16 @16.0 GT/s (~32 GB/s teorici, verificato in sysfs 2026-12-16) | upload miss cache | il link non è il collo misurato: lo è la banda VRAM (224 GB/s) |
 | RAM bandwidth | ~20 GB/s assunti | traffico expert in miss | **assunzione non misurata** (classe DDR4 dual-channel) |
 | CPU | Ryzen 7 5700X, 16 thread | orchestrazione + eventuale compute miss su CPU | |
 

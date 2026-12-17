@@ -161,11 +161,19 @@ Full sweep (each row a real measurement, 256 tokens, temp 0):
 
 ```
 -m <shard1> --mmproj <mmproj> --no-mmproj-offload
--ngl 99 -cmoe -lm none --moe-cache-mib 3072
--c <ctx=65536> --parallel 1 -lv 4 --image-min-tokens 1024
+-ngl 99 -cmoe -lm none --moe-cache-mib 2048
+-c <ctx=131072> --parallel 1 -lv 4 --image-min-tokens 1024
 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp
---ple <ngram> --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080
+--ple <ngram> --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0
+--alias qwen4-35b-a3b --host 127.0.0.1 --port 8080
 ```
+
+Sampling defaults are greedy (`--temp 0 --top-k 0 --top-p 1.0 --min-p 0.0`)
+for reproducible coding/agentic runs (E52: greedy and mild sampling both
+9/10 on known-answers; the server's own 0.80/40/0.95/0.05 default also
+9/10). Any flag after `--` on the `llama-manager start` command line
+overrides them. `-ub` (default 512) is neutral: measured 128/256/512/1024
+all within 27.9-29.9 tok/s noise at 131k (E52).
 
 Flag by flag: `-ngl 99` all (dense) layers on GPU · `-cmoe` experts in
 host RAM · `-lm none` experts pinned · `--moe-cache-mib 3072` VRAM cache

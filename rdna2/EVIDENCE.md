@@ -418,3 +418,8 @@ Owner needs maximum context for development. Measured on the RX 6600 (512-token 
 - ISTA Qwen4 IQ2_S c131072 cache2048 q8 KV: 30.5 tok/s.
 - ISTA Qwen4 c196608 cache1024: **14.2 tok/s** (prefill 12) — collapse at 192k, not usable.
 Previous default was 65536 (~34 tok/s). 131072 costs ~12-15% generation speed and doubles usable context; 192k is the cliff. Manager preset defaults updated: ista-qwen4-iq2s, ukisai-qwen4-iq2xxs, unsloth-flint-iq2xxs -> ctx 131072 with MoE cache 2048; tiel/trinity stay 65536 (not measured at 128k), ling stays 32768 (trained max). Override per run with --ctx/--moe-cache-mib.
+
+## E52 — 2026-12-17 — sampling and ubatch tuning for coding/agentic use
+Owner asked to tune top-p/top-k/top-n/temperature and ubatch for coding and terminal-bench.
+ubatch sweep on Flint at ctx 131072 (512-token prose gen, temp 0; two runs because host load drifts): run 1: ub128 29.65, ub256 28.82, ub512 28.37, ub1024 27.90 tok/s; run 2: ub128 29.27, ub256 28.40, ub512 29.91, ub1024 28.90. Order-dependent, +/-5% noise -> ubatch neutral; keep default 512 (no flag).
+Sampling quality (Flint, known-answers 10 text items, 3 seeds each): greedy (temp 0) 9/10 every seed; coding-mild (temp 0.2 top-k 20 top-p 0.90 min-p 0.05) 9/10; coding-tns (temp 0.3 top-k 20 top-p 0.95 min-p 0 top-nsigma 1.0) 9/10; coding-rp (+repeat-penalty 1.05) 9/10; server default (temp 0.80 top-k 40 top-p 0.95 min-p 0.05) 9/10. Set is saturated: no quality separation. Decision: manager emits deterministic greedy flags (--temp 0 --top-k 0 --top-p 1.0 --min-p 0.0) for every preset before --alias/Extra, so passthrough after `--` overrides. Note: llama-server exposes --top-nsigma, not a top-n cap; ngram speculation stays enabled separately.

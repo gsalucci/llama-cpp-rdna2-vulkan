@@ -169,6 +169,12 @@ func buildServerArgs(opts *startOptions) []string {
 			args = append(args, "--ple", opts.Ple)
 		}
 	}
+	// Deterministic sampling for coding/agentic work (E52): greedy by
+	// default so terminal-bench style runs are reproducible; the server's
+	// own default is temp 0.80/top-k 40/top-p 0.95/min-p 0.05. Measured on
+	// known-answers: greedy and mild sampling both 9/10, no regression
+	// either way. Placed before Extra so passthrough flags override them.
+	args = append(args, "--temp", "0", "--top-k", "0", "--top-p", "1.0", "--min-p", "0.0")
 	args = append(args, "--alias", opts.Alias, "--host", opts.Host, "--port", strconv.Itoa(opts.Port))
 	args = append(args, opts.Extra...)
 	return args

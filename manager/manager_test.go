@@ -40,7 +40,7 @@ func TestBuildServerArgsPlanFlags(t *testing.T) {
 func TestBuildServerArgsFlint(t *testing.T) {
 	args := buildServerArgs(&startOptions{Arch: archFlint, Model: "/m/flint.gguf", Alias: "flint-40b", Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072})
 	joined := strings.Join(args, " ")
-	want := "-m /m/flint.gguf -ngl 99 -ncmoe 49 -lm none --moe-cache-mib 3072 --moe-cache-cpu-share 0 -c 65536 --parallel 1 -lv 4 -fa 1 -ctk f16 -ctv f16 --spec-type ngram-map-k --fit off --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias flint-40b --host 127.0.0.1 --port 8080"
+	want := "-m /m/flint.gguf -ngl 99 -ncmoe 49 -lm none --moe-cache-mib 3072 --moe-cache-cpu-share 0 -c 65536 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type ngram-map-k --fit off --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias flint-40b --host 127.0.0.1 --port 8080"
 	if joined != want {
 		t.Fatalf("flint args mismatch:\n got: %s\nwant: %s", joined, want)
 	}

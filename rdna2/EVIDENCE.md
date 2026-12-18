@@ -423,3 +423,31 @@ Previous default was 65536 (~34 tok/s). 131072 costs ~12-15% generation speed an
 Owner asked to tune top-p/top-k/top-n/temperature and ubatch for coding and terminal-bench.
 ubatch sweep on Flint at ctx 131072 (512-token prose gen, temp 0; two runs because host load drifts): run 1: ub128 29.65, ub256 28.82, ub512 28.37, ub1024 27.90 tok/s; run 2: ub128 29.27, ub256 28.40, ub512 29.91, ub1024 28.90. Order-dependent, +/-5% noise -> ubatch neutral; keep default 512 (no flag).
 Sampling quality (Flint, known-answers 10 text items, 3 seeds each): greedy (temp 0) 9/10 every seed; coding-mild (temp 0.2 top-k 20 top-p 0.90 min-p 0.05) 9/10; coding-tns (temp 0.3 top-k 20 top-p 0.95 min-p 0 top-nsigma 1.0) 9/10; coding-rp (+repeat-penalty 1.05) 9/10; server default (temp 0.80 top-k 40 top-p 0.95 min-p 0.05) 9/10. Set is saturated: no quality separation. Decision: manager emits deterministic greedy flags (--temp 0 --top-k 0 --top-p 1.0 --min-p 0.0) for every preset before --alias/Extra, so passthrough after `--` overrides. Note: llama-server exposes --top-nsigma, not a top-n cap; ngram speculation stays enabled separately.
+
+## E53 — 2026-12-17 — exhaustive parameter sweep: 262144 context at 31 tok/s, batch 4096/ubatch 2048, q4_0 KV
+Owner asked to explore every remaining llama-server parameter and tune to the best. All numbers measured on the RX 6600, Flint IQ2_XXS, 512-token coding-style generation, temp 0, 4208-token prefill prompt unless stated.
+Neutral or harmful (keep defaults):
+- n-cpu-moe 45/41/37 with cache 1536/1024/512: 29.2/29.1/29.8 tok/s (baseline 29.1) -> moving whole expert layers to GPU does not beat the hot-expert cache.
+- moe-cache 2560: 26.5 (worse than 2048).
+- threads 8/12/16: 28.7/27.9/27.7; poll 0/100: 28.1/27.8; cpu-range 0-7 strict: 28.9 -> all noise, defaults fine.
+- speculation: map-k n=8/16, m=24/96, min-hits 2, ngram-simple, ngram-map-k4v, ngram-mod: 27.9-29.1 -> no gain over ngram-map-k defaults (n=12, m=48, hits=1).
+- batch 1024/ub 256: prefill 273 tok/s (worse than 502 at b2048/ub1024).
+- --no-op-offload: prefill 16.0 tok/s (catastrophic).
+- -lm mmap: gen 12.7, prefill 192 (bad); -lm mlock: same as none; -lm none stays.
+- --no-kv-unified, --ctx-checkpoints 0, --cache-ram 0, -nr: neutral.
+- --moe-cache-cpu-share 0.25/0.5: gen 16.7/15.2 (bad); keep 0.
+- --swa-full: gen 17.3 and VRAM 7954 (bad); --no-host: gen 14.4, prefill 220 (bad).
+Wins:
+- batch/ubatch: -b 4096 -ub 1024 prefill 523.9 vs 405 baseline; -ub 2048 prefill 604-624 (b4096) and 606-677 (b8192); -ub 3072 prefill 663-677 but VRAM 8129. Generation unaffected by batch, ub2048 neutral vs ub1024 in interleaved A/B.
+- KV q4_0/q4_0 frees ~1 GB and raises cache: q4 cache 4096/ub1024 32.15-32.27 tok/s (q8 cache 3072/ub1024 30.8-31.75); q4 c3584/ub2048 31.71, prefill 600.9, VRAM 7515.
+- q8 K + q4 V: gen 32.26-33.03 but prefill 284-533 (inconsistent, slower); avoided.
+Context scaling (Flint n_ctx_train=262144):
+- 196608, q4, cache 2048: 29.09 tok/s, prefill 588, VRAM 6763; cache 3584: 31.85, prefill 578, VRAM 8150.
+- **262144, q4, cache 3072, b4096/ub2048: 31.05 and 31.07 tok/s (two runs), prefill 592, VRAM 7449-7498 (about 1.1 GB free).** cache 3328: 31.48, prefill 593, VRAM 7755 (about 0.8 GB free).
+- 262144 with q8 KV cache 2048: 26.59 tok/s, prefill 197 (worse); mixed q8K/q4V: 28-30 tok/s, prefill 282-284.
+Quality (multi-needle: three unique codes at 20/50/80% depth, ask all three):
+- q4 KV at 262144: 3/3 codes at 31820 and 63581 prompt tokens, finish=stop; known-answers 9/10.
+- q8 KV at 131072: 3/3 at 31820 tokens; at 63581 tokens with -ub 2048 the Vulkan device was lost (`vk::DeviceLostError`, decode failed) -> q8 KV is not reliable for long prefill at this VRAM budget; q4 KV completed the same 64k prefill.
+- Prefill speed falls with context length: 592 tok/s at 4k, 382 at 32k, 228 at 64k (attention cost); full 262k prefill is slow (not measured end-to-end).
+Decision: Flint default becomes context 262144, q4_0/q4_0 KV, MoE cache 3072 MiB, -b 4096 -ub 2048. This doubles context vs 131072, is ~7% faster in generation and ~48% faster in prefill than the previous 131k/q8/cache2048 default, and passes the long-context retrieval test at 64k. Mixed q8K/q4V and q8 KV are rejected for long context.
+

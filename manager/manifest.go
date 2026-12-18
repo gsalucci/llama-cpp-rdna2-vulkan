@@ -97,7 +97,7 @@ var modelCatalog = []modelPreset{
 			{Remote: flintModelName, Name: flintModelName,
 				SHA256: "0c978b0e0bf711c5224cb3b25fa5c6acbc5ebd87f1a037359c2e3dd122aa00bd", Size: 11904874240},
 		},
-		Main: flintModelName, Ctx: 131072, MoeCache: 2048,
+		Main: flintModelName, Ctx: 262144, MoeCache: 3072,
 	},
 	{
 		ID: "tiel-coder-q3xl", Display: "Tiel-Coder-35B-A3B Q3_K_XL (Vulkan)", Arch: archQwen4,

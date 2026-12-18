@@ -144,13 +144,16 @@ func buildServerArgs(opts *startOptions) []string {
 	case archFlint:
 		// Based on the validated consumer-GPU recipe (RTX 3060 12GB): all
 		// experts in pinned RAM, freed VRAM spent on the MoE cache, ngram
-		// speculation, f16 KV. Measured on the RX 6600 (E43): cpu-share 0
-		// (all misses uploaded) beats the recipe's 0.95 by 2x here, and
-		// default ubatch 512 beats 4096 — both differ from the 3060 recipe.
+		// speculation. Measured on the RX 6600: cpu-share 0 (all misses
+		// uploaded) beats the recipe's 0.95 by 2x here (E43); q4_0 KV plus
+		// -b 4096 -ub 2048 gives 262144 context at 31 tok/s and ~592 tok/s
+		// prefill, and passes the 32k/64k needle test (E53). q8 KV at 64k
+		// prefill hit vk::DeviceLostError under the same VRAM budget.
 		args = append(args, "-ngl", "99", "-ncmoe", "49", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "--moe-cache-cpu-share", "0",
 			"-c", strconv.Itoa(opts.Context), "--parallel", "1", "-lv", "4",
-			"-fa", "1", "-ctk", "f16", "-ctv", "f16",
+			"-b", "4096", "-ub", "2048",
+			"-fa", "1", "-ctk", "q4_0", "-ctv", "q4_0",
 			"--spec-type", "ngram-map-k", "--fit", "off")
 	case archQwen4:
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",

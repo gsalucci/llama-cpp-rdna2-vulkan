@@ -24,7 +24,7 @@ func hashOf(b []byte) string {
 func TestBuildServerArgsPlanFlags(t *testing.T) {
 	args := buildServerArgs(&startOptions{Arch: archQwen4, Model: "/m/shard1.gguf", Ple: "/m/shard2.gguf", Mmproj: "/m/mmproj.gguf", Alias: defaultAlias, Host: "127.0.0.1", Port: 8080, Context: 65536, MoeCacheMiB: 3072, Extra: []string{"--api-key", "x"}})
 	joined := strings.Join(args, " ")
-	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 65536 --parallel 1 -lv 4 --image-min-tokens 1024 -fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp --ple /m/shard2.gguf --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
+	want := "-m /m/shard1.gguf --mmproj /m/mmproj.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 65536 --parallel 1 -lv 4 --image-min-tokens 1024 -b 4096 -ub 768 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type draft-mtp --ple /m/shard2.gguf --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080 --api-key x"
 	if joined != want {
 		t.Fatalf("args mismatch:\n got: %s\nwant: %s", joined, want)
 	}
@@ -43,6 +43,22 @@ func TestBuildServerArgsFlint(t *testing.T) {
 	want := "-m /m/flint.gguf -ngl 99 -ncmoe 49 -lm none --moe-cache-mib 3072 --moe-cache-cpu-share 0 -c 65536 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type ngram-map-k --fit off --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias flint-40b --host 127.0.0.1 --port 8080"
 	if joined != want {
 		t.Fatalf("flint args mismatch:\n got: %s\nwant: %s", joined, want)
+	}
+}
+
+func TestBuildServerArgsTielAndTrinity(t *testing.T) {
+	tiel := strings.Join(buildServerArgs(&startOptions{Arch: archQwen35moe, Model: "/m/tiel.gguf", Alias: "tiel-coder-35b", Host: "127.0.0.1", Port: 8080, Context: 229376, MoeCacheMiB: 2048}), " ")
+	wantTiel := "-m /m/tiel.gguf -ngl 99 -cmoe -lm none --moe-cache-mib 2048 -c 229376 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type draft-mtp --fit off --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias tiel-coder-35b --host 127.0.0.1 --port 8080"
+	if tiel != wantTiel {
+		t.Fatalf("tiel args mismatch:\n got: %s\nwant: %s", tiel, wantTiel)
+	}
+	trinity := strings.Join(buildServerArgs(&startOptions{Arch: archAfmoe, Model: "/m/trinity.gguf", Alias: "trinity-mini", Host: "127.0.0.1", Port: 8080, Context: 98304, MoeCacheMiB: 3072}), " ")
+	wantTrinity := "-m /m/trinity.gguf --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072 -c 98304 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 --spec-type none --swa-full -ctk q4_0 -ctv q4_0 --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias trinity-mini --host 127.0.0.1 --port 8080"
+	if trinity != wantTrinity {
+		t.Fatalf("trinity args mismatch:\n got: %s\nwant: %s", trinity, wantTrinity)
+	}
+	if !strings.Contains(trinity, "--swa-full") {
+		t.Fatalf("trinity must keep --swa-full to avoid 2048-token SWA truncation: %s", trinity)
 	}
 }
 

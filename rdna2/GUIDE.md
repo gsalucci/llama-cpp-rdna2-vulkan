@@ -1,8 +1,8 @@
-# Guide: Qwen4-35B-A3B on RX 6600 — model, memory, speed, manager
+# Guide: local models on RX 6600 — presets, memory, speed, manager
 
 Operational document written 2026-12-13 following the owner's "at least
-20 tok/s, usable" directive (see AGENTS.md), updated 2026-12-16 for the
-multi-model manager. All speed numbers below are **measurements on this
+20 tok/s, usable" directive (see AGENTS.md), updated 2026-12-18 for the
+six tuned presets. All speed numbers below are **measurements on this
 machine** (RX 6600 8 GB, Ryzen 7 5700X, 32 GB RAM), not projections.
 The original plan's historical numbers (RX 6600 never measured back then)
 remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
@@ -11,20 +11,21 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 
 | | before (shipping flags) | now (manager defaults) |
 |---|---|---|
-| Generation | 5.0 tok/s | **~30 tok/s** (real long session: 24–25) |
-| Prefill (long prompt) | ~6–190 tok/s depending on case | **229–295 tok/s** |
-| Context | 131072 (f16) | **65536** (q8_0 KV) |
+| Generation | 5.0 tok/s | **21.6–75.8 tok/s** by preset (default Flint ~31) |
+| Prefill | ~6–190 tok/s depending on case | **385–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
+| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 98304 Trinity; 32768 Ling |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
-> **Update 2026-12-16 (E43):** the manager is now multi-model
-> (presets `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`,
-> `unsloth-flint-iq2xxs`), all at Q2-class compression. The default is
-> now **Flint** (~34–35 tok/s measured, adapted recipe: cpu-share 0,
-> cache 4096 MiB). Inkling 2 Mini was tried and removed (17.5 tok/s
-> measured, looped compute-bound without MTP): do not retry it, see
-> `rdna2/MODELS.md`. The sections below describe the Qwen4
-> configuration in detail (still valid for the two Qwen4 presets);
-> model scores and comparisons live in `rdna2/MODELS.md`.
+> **Update 2026-12-18 (E53/E54):** the manager serves six tuned presets:
+> `unsloth-flint-iq2xxs` (default, 262144 context, ~31 tok/s),
+> `ista-qwen4-iq2s` and `ukisai-qwen4-iq2xxs` (262144, ~34–35 tok/s),
+> `tiel-coder-q3xl` (229376, ~25 tok/s), `trinity-mini-q4km` (98304,
+> ~21.6 tok/s, `--swa-full`; weak long-context retrieval and heavy
+> reasoning, see E54), `ling-mini-q4km` (32768, ~75.8 tok/s). All use
+> q4_0 KV except Ling (q8_0). Inkling 2 Mini was tried and removed
+> (17.5 tok/s, looped compute-bound without MTP); do not retry it, see
+> `rdna2/MODELS.md`. Sections 1–4 describe Qwen4 mechanics; section 5
+> lists the exact per-preset flags and measured results.
 
 ## 1. The model
 
@@ -66,34 +67,37 @@ in the 15.5 GB file. The IQ3_XXS label is the average class of the mix.
 (Current manager presets use Q2-class quantizations — IQ2_S / IQ2_XXS —
 same RCO family, roughly 13.4 GB and 11.9 GB shard1 files.)
 
-## 2. Context: how much you have
+## 2. Context: how much each preset has
 
-Current manager configuration: **65,536 tokens** total (prompt + reply
-together; a single slot `--parallel 1`). The model is trained up to
-1,048,576 tokens, but the practical limit is VRAM:
+Final manager defaults (measured, E53/E54):
 
-- KV cost per token (attention layers + indexer): 25,600 B in f16,
-  **16,000 B in q8_0** (current choice: q8_0 KV, indexer stays f16)
-- At 65,536 tokens in q8_0: ~1.0 GB of VRAM. At 131,072: ~2.1 GB.
+| Preset | Context | KV | MoE cache | Generation | 64k needle |
+|---|---|---|---|---|---|
+| Flint IQ2_XXS | 262144 | q4_0 | 3072 | 31.1 tok/s | 3/3 |
+| ISTA Qwen4 IQ2_S | 262144 | q4_0 | 1664 | 35.5 tok/s | 3/3 |
+| Swift Qwen4 IQ2_XXS | 262144 | q4_0 | 1664 | 33.9 tok/s | 3/3 |
+| Tiel-Coder Q3_K_XL | 229376 | q4_0 | 2048 | 25.1 tok/s | 3/3 |
+| Trinity-Mini Q4_K_M | 98304 | q4_0 | 3072 | 21.6 tok/s | weak (E54) |
+| Ling-mini-2.0 Q4_K_M | 32768 | q8_0 | 4096 | 75.8 tok/s | 3/3 (32k) |
 
-| Context | q8_0 KV | Measured generation | Notes |
-|---|---|---|---|
-| 32,768 | ~0.5 GB | ~33 tok/s | maximum speed |
-| **65,536 (default)** | ~1.0 GB | **~30 tok/s** | chosen compromise |
-| 131,072 | ~2.1 GB | 25–29 tok/s | expert cache at 2048 MiB |
-
-From a real session (long context, ~14.6k prompt tokens already in):
-23.8–25.5 tok/s — growing KV removes VRAM from the expert cache and
-adds reads per token. To change: `llama-manager start --ctx 131072 --moe-cache-mib 2048`.
+- KV q4_0 halves KV traffic/VRAM vs q8_0 and enables 262144 context
+  (Qwen4 KV at 262144 is ~2.9 GB; 65536 needs ~0.5 GB).
+- Qwen4 presets must use `-ub 768`: `-ub 1024` lost the Vulkan device
+  at 64k prefill, `-ub 2048` already at 32k (E54).
+- Trinity-Mini needs `--swa-full`: the default 2048-token SWA ring
+  truncates longer context; its long-context retrieval is still weak
+  even with `--swa-full` (E54).
+- Ling-mini-2.0 trained context is 32768, so that is its maximum.
+- Override with `llama-manager start --ctx <n> --moe-cache-mib <m>`.
 
 ## 3. Memory map: SSD, RAM, VRAM
 
 | Where | What | How much | Notes |
 |---|---|---|---|
-| **SSD** | GGUF files (shard1 15.5 GB, ngram 21.7 GB, mmproj 0.9 GB) | 38 GB on disk | the warehouse; read once at startup |
-| **Host RAM** | pinned experts (`-lm none`) | ~14 GB | copied from SSD at startup, pages locked (`mlock`) |
-| **RAM (page cache)** | n-gram table pages | ~0.5 GB resident | fault-in on demand from SSD |
-| **VRAM** | dense weights 1.81 GB + expert cache 3.0 GB + KV ~1.0 GB + buffers ~0.6 GB | ~7.4–8.1 GB measured | + ~1.7 GB of desktop |
+| **SSD** | GGUF files per preset | ~10–48 GB on disk | the warehouse; read once at startup |
+| **Host RAM** | pinned experts (`-lm none`) | ~10–14 GB depending on preset | copied from SSD at startup, pages locked (`mlock`) |
+| **RAM (page cache)** | n-gram table (Qwen4 `--ple`) | ~0.5 GB resident | fault-in on demand from SSD |
+| **VRAM (server)** | dense weights + expert cache 1664–3072 MiB + KV + buffers | ~5.4–7.7 GB measured | plus desktop ~0.6–1.1 GB |
 | **VRAM (rest)** | — | — | cold experts stay in host RAM |
 
 Direct answers to the usual questions:
@@ -104,7 +108,7 @@ Direct answers to the usual questions:
   (21.7 GB) instead stays mmap'd on SSD and pages only what is needed
   (~0.5 GB resident measured).
 - **RAM beyond VRAM?** Yes, it is the heart of the configuration:
-  ~14 GB of pinned experts in host RAM. Without enough RAM, fall back to
+  ~10–14 GB of pinned experts in host RAM. Without enough RAM, fall back to
   `-lm mmap` (pageable uploads are slower but were still measured above
   20 tok/s here: 23.4).
 - **GTT/driver fallback**: with full offload `-ngl 99` and no cache
@@ -119,7 +123,7 @@ Two properties make a small cache sufficient:
 
 1. **Sparsity**: only 8 of 256 experts per layer are touched per step;
 2. **Locality (Zipf)**: the same experts return token after token. A
-   3072 MiB VRAM cache covers nearly all hot accesses.
+   1664–3072 MiB VRAM cache covers most hot accesses (per preset, E54).
 
 Mechanics (implementation in `src/llama-moe-cache.cpp`, docs in
 `docs/moe-cache.md` — the Strata-style mechanism already merged upstream;
@@ -141,8 +145,10 @@ from mmap — 180 ms/token of experts alone, bound by processor compute
 
 Around the cache also matter:
 
-- **q8_0 KV**: halves KV traffic and VRAM vs f16, freeing VRAM for the
-  expert cache (+25% measured: 11.6 → 14.6 tok/s alone)
+- **quantized KV**: q8_0 (and q4_0 at long context) halves KV traffic
+  and VRAM vs f16, freeing VRAM for the expert cache/context (+25%
+  measured for q8: 11.6 → 14.6 tok/s alone, E43; q4_0 enables 262k
+  context, E53/E54)
 - **Flash attention** (`-fa 1`): +4% measured
 - **MTP** (`--spec-type draft-mtp`): the MTP head proposes tokens,
   measured acceptance 0.52–0.73 (mean ~2.5–2.8 tokens per verified pass):
@@ -157,37 +163,81 @@ Full sweep (each row a real measurement, 256 tokens, temp 0):
 · 11.6 (full GPU) · 14.6 (+q8 KV) · 15.2 (+FA) · **30.0 (+MoE cache 4096)**
 · 29.2 (cache 2048) · 23.4 (cache with pageable mmap).
 
-## 5. Final configuration (qwen4 preset defaults)
+## 5. Final configuration (manager preset defaults, E54)
 
+All presets use greedy sampling (E52): `--temp 0 --top-k 0 --top-p 1.0
+--min-p 0.0`. Any flag after `--` on the `llama-manager start` command
+line overrides them.
+
+**Flint** (`unsloth-flint-iq2xxs`) — context 262144, q4_0 KV, cache 3072:
 ```
--m <shard1> --mmproj <mmproj> --no-mmproj-offload
--ngl 99 -cmoe -lm none --moe-cache-mib 2048
--c <ctx=131072> --parallel 1 -lv 4 --image-min-tokens 1024
--fa 1 -ctk q8_0 -ctv q8_0 --spec-type draft-mtp
---ple <ngram> --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0
---alias qwen4-35b-a3b --host 127.0.0.1 --port 8080
+-m <flint> -ngl 99 -ncmoe 49 -lm none --moe-cache-mib 3072 --moe-cache-cpu-share 0
+-c 262144 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0
+--spec-type ngram-map-k --fit off --alias flint-40b --host 127.0.0.1 --port 8080
 ```
+Measured 31.1 tok/s, prefill 592 tok/s at 4k, VRAM 7.4–7.5 GB, 32k and
+64k needle 3/3, known-answers 9/10 (E53).
 
-Sampling defaults are greedy (`--temp 0 --top-k 0 --top-p 1.0 --min-p 0.0`)
-for reproducible coding/agentic runs (E52: greedy and mild sampling both
-9/10 on known-answers; the server's own 0.80/40/0.95/0.05 default also
-9/10). Any flag after `--` on the `llama-manager start` command line
-overrides them. `-ub` (default 512) is neutral: measured 128/256/512/1024
-all within 27.9-29.9 tok/s noise at 131k (E52).
+**Qwen4 ISTA / Swift** (`ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`; arch
+`qwen4exp`) — context 262144, q4_0 KV, cache 1664, batch 4096/ubatch 768:
+```
+-m <shard1> [--ple <ngram>] --mmproj <mmproj> --no-mmproj-offload
+-ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 262144 --parallel 1 -lv 4
+--image-min-tokens 1024 -b 4096 -ub 768 -fa 1 -ctk q4_0 -ctv q4_0
+--spec-type draft-mtp --alias qwen4-35b-a3b --host 127.0.0.1 --port 8080
+```
+Measured: ISTA 35.5 tok/s, prefill 385 at 3.1k (290 at 64k), VRAM
+7.5 GB, 64k needle 3/3, known-answers 9/10; Swift 33.9 tok/s, prefill
+387, VRAM 7.5 GB, 64k needle 3/3, known-answers 10/10. `-ub 1024`
+failed long prefill at 64k with `DeviceLostError`; `-ub 768` is
+required for stable 64k prefill (E54).
 
-Flag by flag: `-ngl 99` all (dense) layers on GPU · `-cmoe` experts in
-host RAM · `-lm none` experts pinned · `--moe-cache-mib 3072` VRAM cache
-of hot experts (adjustable via `--moe-cache-mib`) ·
-`-c/--ctx` context length · `-fa 1` flash attention ·
-`-ctk/-ctv q8_0` quantized KV · `--spec-type draft-mtp` MTP speculation ·
-`--ple` n-gram table as shard · `--no-mmproj-offload` vision projector
-on CPU (saves VRAM). The Flint preset uses its own flag set
-(`-ncmoe 49`, cpu-share 0, f16 KV, `--spec-type ngram-map-k` — see
-`manager/server.go` and E43).
+**Tiel-Coder** (`tiel-coder-q3xl`; arch `qwen35moe`) — context 229376,
+q4_0 KV, cache 2048, batch 4096/ubatch 1024:
+```
+-m <tiel> -ngl 99 -cmoe -lm none --moe-cache-mib 2048 -c 229376
+--parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 -ctk q4_0 -ctv q4_0
+--spec-type draft-mtp --fit off --alias tiel-coder-35b --host 127.0.0.1 --port 8080
+```
+No mmproj/PLE. Measured 25.1 tok/s, prefill 469 at 4.2k (300 at 64k),
+VRAM 7.5–7.7 GB, 32k and 64k needle 3/3, known-answers 9/10. Cache 2560
+at 196k broke known-answers (0/10); 245760 needs cache ≤1408 and drops
+to ~20.4 tok/s (E54).
+
+**Trinity-Mini** (`trinity-mini-q4km`; arch `afmoe`) — context 98304,
+q4_0 KV, cache 3072, `--swa-full`, no MTP:
+```
+-m <trinity> --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072
+-c 98304 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 --spec-type none
+--swa-full -ctk q4_0 -ctv q4_0 --alias trinity-mini --host 127.0.0.1 --port 8080
+```
+Measured 21.6 tok/s, prefill 513, VRAM 7.5 GB. `--swa-full` is required
+(default SWA ring truncates context at 2048 tokens). Heavy reasoner:
+known-answers 6/10 at 2048 budget; long-context retrieval weak even
+with `--swa-full` (E54).
+
+**Ling-mini-2.0** (`ling-mini-q4km`; arch `generic`, no MTP) — context
+32768 (trained max), q8_0 KV, cache 4096, batch 4096/ubatch 2048:
+```
+-m <ling> --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 4096
+-c 32768 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q8_0 -ctv q8_0
+--spec-type none --alias ling-mini-2.0 --host 127.0.0.1 --port 8080
+```
+Measured 75.8 tok/s, prefill 1892, VRAM 6.6 GB, 32k needle 3/3,
+known-answers 8/10 (E54).
+
+Flag reference: `-ngl 99` dense layers on GPU · `-cmoe` experts in host
+RAM · `-lm none` experts pinned · `--moe-cache-mib` VRAM cache of hot
+experts · `-c/--ctx` context length · `-fa 1` flash attention ·
+`-ctk/-ctv q4_0|q8_0` quantized KV · `--spec-type draft-mtp` MTP
+speculation (absent on Trinity/Ling) · `--ple` n-gram table shard ·
+`--no-mmproj-offload` vision projector on CPU (saves VRAM) · `--swa-full`
+full-size sliding-window cache (Trinity).
 
 Minimum requirements: ~14 GB of free RAM for pinned experts (less with
-`-- -lm mmap` passthrough). VRAM: ~6.5 GB must stay free
-(dense+cache+KV+buffers); the desktop here uses ~1.7 GB.
+`-- -lm mmap` passthrough). VRAM: 8 GB card; measured presets use
+~5.4–7.7 GB total including desktop, and long prefill needs roughly 1 GB
+free VRAM (E54).
 
 ## 6. The manager (llama-manager)
 
@@ -214,7 +264,9 @@ llama-manager start -- --api-key SEKRET  # extra args after -- go to llama-serve
 replaces only `providers.<key>`, writes atomically after a
 `<path>.bak` copy of the previous file, and is idempotent. Missing
 config file → created with the provider block. Invalid JSON → error,
-file untouched.
+file untouched. Presets: `unsloth-flint-iq2xxs` (default),
+`ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`, `tiel-coder-q3xl`,
+`trinity-mini-q4km`, `ling-mini-q4km`.
 
 Operational notes:
 
@@ -230,12 +282,16 @@ Operational notes:
   cmdline verification before the signal. Real stop/restart cycle
   verified (E42).
 
-## 7. State at 2026-12-16
+## 7. State at 2026-12-18
 
-- Tag `llama-manager-v0.1.0` on main; multi-model catalog with Flint
-  as default preset (E43). Inkling 2 Mini tried and removed (17.5 tok/s,
-  looped compute-bound without MTP — documented in MODELS.md as rejected).
-- Server **running** via `llama-manager start` (Flint, :8080, healthy).
-  Stop/start cycle verified on the real model (E42).
-- Full evidence: `rdna2/EVIDENCE.md` E37–E44. Historical numbers from
+- Six tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
+  Qwen4 Swift, Tiel-Coder, Trinity-Mini, Ling-mini-2.0; per-preset flags
+  and measurements in section 5 and E53/E54. Inkling 2 Mini tried and
+  removed earlier (E43/MODELS.md).
+- All presets measured on the RX 6600; 64k needle validation passed on
+  Flint, ISTA, Swift, Tiel; Trinity-Mini long-context retrieval remains
+  weak (E54).
+- Server runs via `llama-manager start` on :8080. Stop/start cycle
+  verified on the real model (E42).
+- Full evidence: `rdna2/EVIDENCE.md` E37–E54. Historical numbers from
   the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

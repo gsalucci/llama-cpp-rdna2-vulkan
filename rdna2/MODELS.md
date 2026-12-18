@@ -127,6 +127,9 @@ Next step evaluated: expert pruning targeted at coding/agentic use
 - GGUFs available (including official inclusionAI ones); quality below
   the 30B MoE class and half the context: rejected for serious agentic
   use, fine as a small/fast secondary model
+- Measured RX 6600 (E54): Q4_K_M preset `ling-mini-q4km`, ctx 32768,
+  q8_0 KV, cache 4096, `-b 4096 -ub 2048`: **75.8 tok/s**, prefill 1892,
+  VRAM 6.6 GB, 32k needle 3/3, known-answers 8/10. Adopted.
 
 ### ERNIE-4.5-21B-A3B (Baidu)
 
@@ -296,9 +299,12 @@ on Linux/coding/agentic work. No downloads were made for this scan.
   UD-IQ3_S 14.1 GB, UD-Q3_K_XL 17.2 GB, UD-IQ4_XS 18.1 GB
 - Fit: IQ3 experts ~11 GB pinned — comfortable; speed class = Qwen4
   (same chassis, est. ~30–36 tok/s here, projection)
-- Verdict: the most interesting untested candidate. Needs a local
-  bench (speed + known-answer/coding smoke) before any adoption;
-  arch support is present, format is standard GGUF-MTP.
+- Verdict: tested and adopted as `tiel-coder-q3xl` (UD-Q3_K_XL, arch
+  `qwen35moe`, draft-mtp). Measured RX 6600 (E54): ctx 229376, q4_0 KV,
+  cache 2048, `-b 4096 -ub 1024`: **25.1 tok/s**, prefill 469 at 4.2k
+  (300 at 64k), VRAM 7.5–7.7 GB, 32k and 64k needle 3/3, known-answers
+  9/10. Cache 2560 at 196k gave 0/10 known-answers (rejected); ctx
+  245760 with cache 1408 drops to ~20.4 tok/s.
 
 ### Trinity Mini (Arcee AI)
 
@@ -310,9 +316,12 @@ on Linux/coding/agentic work. No downloads were made for this scan.
 - GGUF (arcee-ai official): IQ2_XXS **6.6 GB**, IQ2_S 7.6 GB,
   IQ2_M 8.5 GB, Q2_K 9.4 GB — smallest suitable model in this survey
 - No published Terminal-Bench/SWE-bench scores found in this pass:
-  quality unverified. Listed for completeness; not a candidate until
-  scored evidence exists. Its size class (26B/3B) matches Qwen4/Flint,
-  so speed would be in the same band if quality scores ever appear.
+  quality unverified. Tested and adopted as `trinity-mini-q4km` (E54):
+  measured RX 6600 ctx 98304, q4_0 KV, cache 3072, `-b 4096 -ub 1024`,
+  `--swa-full` (required; default 2048-token SWA ring truncates long
+  context): **21.6 tok/s**, prefill 513, VRAM 7.5 GB. Heavy reasoner:
+  known-answers 6/10 at 2048-token budget; long-context needle retrieval
+  weak even with `--swa-full` (only a mangled last code at 32k, 0/3).
 
 ### Synthesis for our hardware
 

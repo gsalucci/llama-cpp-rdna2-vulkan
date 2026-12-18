@@ -25,8 +25,10 @@ const (
 	mmprojName   = "mmproj-Qwen4-35B-A3B-BF16.gguf"
 	defaultAlias = "qwen4-35b-a3b"
 
-	archQwen4 = "qwen4"
-	archFlint = "flint"
+	archQwen4     = "qwen4"
+	archFlint     = "flint"
+	archQwen35moe = "qwen35moe"
+	archAfmoe     = "afmoe"
 
 	ukisaiMmprojName = "mmproj-BF16.gguf"
 	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
@@ -47,7 +49,7 @@ type modelFile struct {
 type modelPreset struct {
 	ID       string
 	Display  string // human name (OpenCode model display)
-	Arch     string // "qwen4" | "flint" — selects server flags
+	Arch     string // "qwen4" | "flint" | "qwen35moe" | "afmoe" | "generic" — selects server flags
 	Alias    string // model id served at /v1/models (OpenCode model key)
 	BaseURL  string // HF resolve base for Remote paths
 	Files    []modelFile
@@ -73,7 +75,7 @@ var modelCatalog = []modelPreset{
 			{Remote: "mmproj-Qwen4-35B-A3B-BF16.gguf", Name: mmprojName,
 				SHA256: "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a", Size: 902822048},
 		},
-		Main: shard1Name, Ple: shard2Name, Mmproj: mmprojName, Ctx: 131072, MoeCache: 2048,
+		Main: shard1Name, Ple: shard2Name, Mmproj: mmprojName, Ctx: 262144, MoeCache: 1664,
 	},
 	{
 		ID: "ukisai-qwen4-iq2xxs", Display: "Swift-Qwen4-35B-A3B IQ2_XXS (Vulkan)", Arch: archQwen4,
@@ -87,7 +89,7 @@ var modelCatalog = []modelPreset{
 			{Remote: ukisaiMmprojName, Name: ukisaiMmprojName,
 				SHA256: "1cc9c43b7d4eaa61d72849cd96ea6c9d3728ddaf4b021ef5cb5a0afe010e013c", Size: 902822016},
 		},
-		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 131072, MoeCache: 2048,
+		Main: "Swift-Qwen4-35B-A3B-IQ2_XXS-00001-of-00002.gguf", Mmproj: ukisaiMmprojName, Ctx: 262144, MoeCache: 1664,
 	},
 	{
 		ID: "unsloth-flint-iq2xxs", Display: "Flint-v1.1 IQ2_XXS (Vulkan)", Arch: archFlint,
@@ -100,26 +102,26 @@ var modelCatalog = []modelPreset{
 		Main: flintModelName, Ctx: 262144, MoeCache: 3072,
 	},
 	{
-		ID: "tiel-coder-q3xl", Display: "Tiel-Coder-35B-A3B Q3_K_XL (Vulkan)", Arch: archQwen4,
+		ID: "tiel-coder-q3xl", Display: "Tiel-Coder-35B-A3B Q3_K_XL (Vulkan)", Arch: archQwen35moe,
 		Alias:   "tiel-coder-35b",
 		BaseURL: "https://huggingface.co/peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP/resolve/main",
 		Files: []modelFile{
 			{Remote: tielModelName, Name: tielModelName,
 				SHA256: "46b8fbeba6e888c9a101e49cc717baa9bb8dfa0d203ec7b3185288159543ec14", Size: 17234935648},
 		},
-		Main: tielModelName, Ctx: 65536, MoeCache: 3072,
+		Main: tielModelName, Ctx: 229376, MoeCache: 2048,
 	},
 	{
 		// IQ2_XXS was tested and rejected (E49): its reasoning never terminates.
 		// Q4_K_M is the smallest verified-coherent quant.
-		ID: "trinity-mini-q4km", Display: "Trinity-Mini Q4_K_M (Vulkan)", Arch: archQwen4,
+		ID: "trinity-mini-q4km", Display: "Trinity-Mini Q4_K_M (Vulkan)", Arch: archAfmoe,
 		Alias:   "trinity-mini",
 		BaseURL: "https://huggingface.co/arcee-ai/Trinity-Mini-GGUF/resolve/main",
 		Files: []modelFile{
 			{Remote: trinityModelName, Name: trinityModelName,
 				SHA256: "7c2f0f2991923c21baee495340b79feb2a124b1c93b57dea0652f8aa27ba08e8", Size: 15935808352},
 		},
-		Main: trinityModelName, Ctx: 65536, MoeCache: 3072,
+		Main: trinityModelName, Ctx: 98304, MoeCache: 3072,
 	},
 	{
 		// The fast "small" model (E50): 16B total / 1.4B active MoE,

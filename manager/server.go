@@ -156,17 +156,43 @@ func buildServerArgs(opts *startOptions) []string {
 			"-fa", "1", "-ctk", "q4_0", "-ctv", "q4_0",
 			"--spec-type", "ngram-map-k", "--fit", "off")
 	case archQwen4:
+		// E54: q4_0 KV + -b 4096 -ub 768 holds 262144 context at 34-35
+		// tok/s generation and passes the 64k needle (3/3). -ub 1024 had
+		// slightly faster 4k prefill but lost the Vulkan device
+		// (DeviceLostError) at 64k on this VRAM budget; -ub 2048 failed
+		// already at 32k.
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
 			"--parallel", "1", "-lv", "4", "--image-min-tokens", "1024",
-			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "draft-mtp")
+			"-b", "4096", "-ub", "768",
+			"-fa", "1", "-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "draft-mtp")
 		if opts.Ple != "" {
 			args = append(args, "--ple", opts.Ple)
 		}
-	default: // "generic" and custom models: no MTP assumption
+	case archQwen35moe:
+		// Tiel-Coder Q3_K_XL: MTP head present, no mmproj/PLE. E54:
+		// 229376 context at cache 2048 measured 25 tok/s; 245760 at
+		// cache 1408 drops to ~20 tok/s (cache 2560 at 196k broke quality).
+		args = append(args, "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4",
+			"-b", "4096", "-ub", "1024", "-fa", "1",
+			"-ctk", "q4_0", "-ctv", "q4_0",
+			"--spec-type", "draft-mtp", "--fit", "off")
+	case archAfmoe:
+		// Trinity-Mini: no MTP head. --swa-full is required: the default
+		// 2048-token SWA ring truncates longer context. E54: 98304 context
+		// at cache 3072 measured ~21.5 tok/s; 131072/cache 2560 fell below
+		// 20 tok/s, cache 2816 left only ~0.5 GB VRAM free.
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
 			"--parallel", "1", "-lv", "4",
+			"-b", "4096", "-ub", "1024", "-fa", "1", "--spec-type", "none",
+			"--swa-full", "-ctk", "q4_0", "-ctv", "q4_0")
+	default: // generic presets (Ling): no MTP assumption
+		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4", "-b", "4096", "-ub", "2048",
 			"-fa", "1", "-ctk", "q8_0", "-ctv", "q8_0", "--spec-type", "none")
 		if opts.Ple != "" {
 			args = append(args, "--ple", opts.Ple)

@@ -470,4 +470,7 @@ Ling-mini-2.0 Q4_K_M (`bailingmoe2`, generic no MTP, trained context 32768; ctx 
 - q8_0 c4096 ub2048: 75.84 tok/s, prefill 1891.6, VRAM 6583, 32k needle 3/3, known 8/10 -> chosen.
 - q4_0 c5120 ub2048: 77.55, prefill 1757.1, VRAM 7291, 3/3, 7/10 -> not chosen (+2% gen, -7% prefill, more VRAM, lower known score).
 - q4_0 c6144 ub2048: 73.32, prefill collapsed to 311.3, VRAM 7751, 3/3, 7/10 -> rejected. q4_0 c4096 ub1024: 74.75, prefill 1455.2, VRAM 6091, 3/3, 7/10 -> ub1024 slower than ub2048.
-Final manager defaults: Flint 262144/q4_0/cache3072/ub2048 (E53); ISTA & Swift 262144/q4_0/cache1664/ub768; Tiel 229376/q4_0/cache2048/ub1024 (draft-mtp, fit off); Trinity 98304/q4_0/cache3072/ub1024 (`--swa-full`, spec none); Ling 32768/q8_0/cache4096/ub2048; all greedy sampling (E52).
+Final manager defaults: Flint 262144/q4_0/cache3072/ub2048 (E53); ISTA & Swift 262144/q4_0/cache1664/ub768; Tiel 229376/q4_0/cache2048/ub1024 (draft-mtp, fit off); Trinity 98304/q4_0/cache3072/ub1024 (`--swa-full`, spec none; removed 2026-12-19, E55); Ling 32768/q8_0/cache4096/ub2048; all greedy sampling (E52).
+
+## E55 — 2026-12-19 — Trinity-Mini removed from catalog, code and disk (owner decision)
+Removed `trinity-mini-q4km` preset and `archAfmoe`/`--swa-full` branch from `manager/manifest.go`, `manager/server.go`, `manager/manager_test.go`; updated GUIDE/MODELS/STATE; deleted `~/.local/share/llama-manager/models/trinity-mini-q4km/` (15 GB, `Trinity-Mini-Q4_K_M.gguf`). Reasons: heavy reasoner with weak long-context retrieval (6/10 known at 2048 budget, 0/3 long needle at 32k, E54) and below the 20 tok/s target margin (21.6 tok/s). E54 measurements remain as historical evidence; do not retry.

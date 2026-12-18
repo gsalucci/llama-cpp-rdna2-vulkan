@@ -28,12 +28,10 @@ const (
 	archQwen4     = "qwen4"
 	archFlint     = "flint"
 	archQwen35moe = "qwen35moe"
-	archAfmoe     = "afmoe"
 
 	ukisaiMmprojName = "mmproj-BF16.gguf"
 	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
 	tielModelName    = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
-	trinityModelName = "Trinity-Mini-Q4_K_M.gguf"
 	lingModelName    = "Ling-mini-2.0-Q4_K_M.gguf"
 	archGeneric      = "generic"
 )
@@ -49,7 +47,7 @@ type modelFile struct {
 type modelPreset struct {
 	ID       string
 	Display  string // human name (OpenCode model display)
-	Arch     string // "qwen4" | "flint" | "qwen35moe" | "afmoe" | "generic" — selects server flags
+	Arch     string // "qwen4" | "flint" | "qwen35moe" | "generic" — selects server flags
 	Alias    string // model id served at /v1/models (OpenCode model key)
 	BaseURL  string // HF resolve base for Remote paths
 	Files    []modelFile
@@ -110,18 +108,6 @@ var modelCatalog = []modelPreset{
 				SHA256: "46b8fbeba6e888c9a101e49cc717baa9bb8dfa0d203ec7b3185288159543ec14", Size: 17234935648},
 		},
 		Main: tielModelName, Ctx: 229376, MoeCache: 2048,
-	},
-	{
-		// IQ2_XXS was tested and rejected (E49): its reasoning never terminates.
-		// Q4_K_M is the smallest verified-coherent quant.
-		ID: "trinity-mini-q4km", Display: "Trinity-Mini Q4_K_M (Vulkan)", Arch: archAfmoe,
-		Alias:   "trinity-mini",
-		BaseURL: "https://huggingface.co/arcee-ai/Trinity-Mini-GGUF/resolve/main",
-		Files: []modelFile{
-			{Remote: trinityModelName, Name: trinityModelName,
-				SHA256: "7c2f0f2991923c21baee495340b79feb2a124b1c93b57dea0652f8aa27ba08e8", Size: 15935808352},
-		},
-		Main: trinityModelName, Ctx: 98304, MoeCache: 3072,
 	},
 	{
 		// The fast "small" model (E50): 16B total / 1.4B active MoE,

@@ -1,8 +1,8 @@
 # Guide: local models on RX 6600 — presets, memory, speed, manager
 
 Operational document written 2026-12-13 following the owner's "at least
-20 tok/s, usable" directive (see AGENTS.md), updated 2026-12-18 for the
-six tuned presets. All speed numbers below are **measurements on this
+20 tok/s, usable" directive (see AGENTS.md), updated 2026-12-19 for the
+five tuned presets. All speed numbers below are **measurements on this
 machine** (RX 6600 8 GB, Ryzen 7 5700X, 32 GB RAM), not projections.
 The original plan's historical numbers (RX 6600 never measured back then)
 remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
@@ -11,19 +11,18 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 
 | | before (shipping flags) | now (manager defaults) |
 |---|---|---|
-| Generation | 5.0 tok/s | **21.6–75.8 tok/s** by preset (default Flint ~31) |
+| Generation | 5.0 tok/s | **25.1–75.8 tok/s** by preset (default Flint ~31) |
 | Prefill | ~6–190 tok/s depending on case | **385–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
-| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 98304 Trinity; 32768 Ling |
+| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 32768 Ling |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
-> **Update 2026-12-18 (E53/E54):** the manager serves six tuned presets:
+> **Update 2026-12-19 (E53/E54/E55):** the manager serves five tuned presets:
 > `unsloth-flint-iq2xxs` (default, 262144 context, ~31 tok/s),
 > `ista-qwen4-iq2s` and `ukisai-qwen4-iq2xxs` (262144, ~34–35 tok/s),
-> `tiel-coder-q3xl` (229376, ~25 tok/s), `trinity-mini-q4km` (98304,
-> ~21.6 tok/s, `--swa-full`; weak long-context retrieval and heavy
-> reasoning, see E54), `ling-mini-q4km` (32768, ~75.8 tok/s). All use
-> q4_0 KV except Ling (q8_0). Inkling 2 Mini was tried and removed
-> (17.5 tok/s, looped compute-bound without MTP); do not retry it, see
+> `tiel-coder-q3xl` (229376, ~25 tok/s), `ling-mini-q4km` (32768, ~75.8 tok/s).
+> All use q4_0 KV except Ling (q8_0). Inkling 2 Mini (17.5 tok/s, looped
+> compute-bound without MTP) and Trinity-Mini (weak long-context retrieval
+> and heavy reasoning, E54) were tried and removed; do not retry them, see
 > `rdna2/MODELS.md`. Sections 1–4 describe Qwen4 mechanics; section 5
 > lists the exact per-preset flags and measured results.
 
@@ -77,16 +76,12 @@ Final manager defaults (measured, E53/E54):
 | ISTA Qwen4 IQ2_S | 262144 | q4_0 | 1664 | 35.5 tok/s | 3/3 |
 | Swift Qwen4 IQ2_XXS | 262144 | q4_0 | 1664 | 33.9 tok/s | 3/3 |
 | Tiel-Coder Q3_K_XL | 229376 | q4_0 | 2048 | 25.1 tok/s | 3/3 |
-| Trinity-Mini Q4_K_M | 98304 | q4_0 | 3072 | 21.6 tok/s | weak (E54) |
 | Ling-mini-2.0 Q4_K_M | 32768 | q8_0 | 4096 | 75.8 tok/s | 3/3 (32k) |
 
 - KV q4_0 halves KV traffic/VRAM vs q8_0 and enables 262144 context
-  (Qwen4 KV at 262144 is ~2.9 GB; 65536 needs ~0.5 GB).
+  (Qwen4 KV at 262144 is ~2.9 GB; 65536 needs ~0.7 GB).
 - Qwen4 presets must use `-ub 768`: `-ub 1024` lost the Vulkan device
   at 64k prefill, `-ub 2048` already at 32k (E54).
-- Trinity-Mini needs `--swa-full`: the default 2048-token SWA ring
-  truncates longer context; its long-context retrieval is still weak
-  even with `--swa-full` (E54).
 - Ling-mini-2.0 trained context is 32768, so that is its maximum.
 - Override with `llama-manager start --ctx <n> --moe-cache-mib <m>`.
 
@@ -204,18 +199,6 @@ VRAM 7.5–7.7 GB, 32k and 64k needle 3/3, known-answers 9/10. Cache 2560
 at 196k broke known-answers (0/10); 245760 needs cache ≤1408 and drops
 to ~20.4 tok/s (E54).
 
-**Trinity-Mini** (`trinity-mini-q4km`; arch `afmoe`) — context 98304,
-q4_0 KV, cache 3072, `--swa-full`, no MTP:
-```
--m <trinity> --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 3072
--c 98304 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 --spec-type none
---swa-full -ctk q4_0 -ctv q4_0 --alias trinity-mini --host 127.0.0.1 --port 8080
-```
-Measured 21.6 tok/s, prefill 513, VRAM 7.5 GB. `--swa-full` is required
-(default SWA ring truncates context at 2048 tokens). Heavy reasoner:
-known-answers 6/10 at 2048 budget; long-context retrieval weak even
-with `--swa-full` (E54).
-
 **Ling-mini-2.0** (`ling-mini-q4km`; arch `generic`, no MTP) — context
 32768 (trained max), q8_0 KV, cache 4096, batch 4096/ubatch 2048:
 ```
@@ -230,9 +213,8 @@ Flag reference: `-ngl 99` dense layers on GPU · `-cmoe` experts in host
 RAM · `-lm none` experts pinned · `--moe-cache-mib` VRAM cache of hot
 experts · `-c/--ctx` context length · `-fa 1` flash attention ·
 `-ctk/-ctv q4_0|q8_0` quantized KV · `--spec-type draft-mtp` MTP
-speculation (absent on Trinity/Ling) · `--ple` n-gram table shard ·
-`--no-mmproj-offload` vision projector on CPU (saves VRAM) · `--swa-full`
-full-size sliding-window cache (Trinity).
+speculation (absent on Ling) · `--ple` n-gram table shard ·
+`--no-mmproj-offload` vision projector on CPU (saves VRAM).
 
 Minimum requirements: ~14 GB of free RAM for pinned experts (less with
 `-- -lm mmap` passthrough). VRAM: 8 GB card; measured presets use
@@ -266,7 +248,7 @@ replaces only `providers.<key>`, writes atomically after a
 config file → created with the provider block. Invalid JSON → error,
 file untouched. Presets: `unsloth-flint-iq2xxs` (default),
 `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`, `tiel-coder-q3xl`,
-`trinity-mini-q4km`, `ling-mini-q4km`.
+`ling-mini-q4km`.
 
 Operational notes:
 
@@ -282,16 +264,16 @@ Operational notes:
   cmdline verification before the signal. Real stop/restart cycle
   verified (E42).
 
-## 7. State at 2026-12-18
+## 7. State at 2026-12-19
 
-- Six tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
-  Qwen4 Swift, Tiel-Coder, Trinity-Mini, Ling-mini-2.0; per-preset flags
-  and measurements in section 5 and E53/E54. Inkling 2 Mini tried and
-  removed earlier (E43/MODELS.md).
+- Five tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
+  Qwen4 Swift, Tiel-Coder, Ling-mini-2.0; per-preset flags and
+  measurements in section 5 and E53/E54. Inkling 2 Mini (E43) and
+  Trinity-Mini (E55) were tried and removed; do not retry them
+  (`MODELS.md`).
 - All presets measured on the RX 6600; 64k needle validation passed on
-  Flint, ISTA, Swift, Tiel; Trinity-Mini long-context retrieval remains
-  weak (E54).
+  Flint, ISTA, Swift, Tiel; Ling-mini-2.0 validated at its 32k maximum.
 - Server runs via `llama-manager start` on :8080. Stop/start cycle
   verified on the real model (E42).
-- Full evidence: `rdna2/EVIDENCE.md` E37–E54. Historical numbers from
+- Full evidence: `rdna2/EVIDENCE.md` E37–E55. Historical numbers from
   the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

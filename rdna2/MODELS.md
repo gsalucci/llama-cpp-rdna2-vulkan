@@ -316,12 +316,12 @@ on Linux/coding/agentic work. No downloads were made for this scan.
 - GGUF (arcee-ai official): IQ2_XXS **6.6 GB**, IQ2_S 7.6 GB,
   IQ2_M 8.5 GB, Q2_K 9.4 GB — smallest suitable model in this survey
 - No published Terminal-Bench/SWE-bench scores found in this pass:
-  quality unverified. Tested and adopted as `trinity-mini-q4km` (E54):
-  measured RX 6600 ctx 98304, q4_0 KV, cache 3072, `-b 4096 -ub 1024`,
-  `--swa-full` (required; default 2048-token SWA ring truncates long
-  context): **21.6 tok/s**, prefill 513, VRAM 7.5 GB. Heavy reasoner:
-  known-answers 6/10 at 2048-token budget; long-context needle retrieval
-  weak even with `--swa-full` (only a mangled last code at 32k, 0/3).
+  quality unverified. Tested in E54 (ctx 98304, q4_0 KV, cache 3072,
+  `-b 4096 -ub 1024`, `--swa-full`): 21.6 tok/s, prefill 513, VRAM
+  7.5 GB. Heavy reasoner (known-answers 6/10 at 2048-token budget);
+  long-context needle retrieval weak even with `--swa-full` (only a
+  mangled last code at 32k, 0/3). **Removed 2026-12-19** (E55) from
+  catalog, code and disk; do not retry.
 
 ### Synthesis for our hardware
 

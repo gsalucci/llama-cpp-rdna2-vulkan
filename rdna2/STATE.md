@@ -2,10 +2,10 @@
 
 Update after every step. Keep under 150 lines. Read MISSION.md, this file, last 40 lines of EVIDENCE.md first, every session.
 
-## Current status (2026-12-18, E53/E54)
-- Flint committed `d8da75d2f`: ctx 262144, q4_0 KV, cache 3072, `-b 4096 -ub 2048`; 31.1 tok/s, prefill 592 at 4k, 32k/64k needle 3/3, known 9/10 (E53).
-- Manager catalog tuned (pending commit): ISTA/Swift 262144 q4_0 cache 1664 `-b 4096 -ub 768` (35.5/33.9 tok/s, 64k needle 3/3; `-ub 1024` failed 64k with DeviceLostError); Tiel (`qwen35moe`) 229376 cache 2048 `-ub 1024` draft-mtp fit off (25.1 tok/s, 64k 3/3, known 9/10); Trinity (`afmoe`) 98304 cache 3072 `-ub 1024` `--swa-full` spec none (21.6 tok/s; heavy reasoner, weak retrieval); Ling generic 32768 q8_0 cache 4096 `-b 4096 -ub 2048` (75.8 tok/s, 32k 3/3, known 8/10).
-- All presets greedy sampling (E52). Guide/EVIDENCE updated. Next: test, commit/push, reinstall Nix manager, start and verify `/health` + cmdline per preset.
+## Current status (2026-12-19, E53/E54/E55)
+- Five presets in manager catalog: Flint (default, ctx 262144 q4_0 KV cache 3072 ub2048, 31.1 tok/s); ISTA/Swift (262144 q4_0 cache 1664 ub768, 35.5/33.9 tok/s, 64k needle 3/3); Tiel (`qwen35moe`, 229376 q4_0 cache 2048 ub1024 draft-mtp fit off, 25.1 tok/s, 64k 3/3); Ling (`generic`, 32768 q8_0 cache 4096 ub2048, 75.8 tok/s, 32k 3/3). All greedy sampling (E52).
+- Trinity-Mini removed 2026-12-19 (E55): weak long-context retrieval and heavy reasoning (E54); preset + `afmoe` branch + tests/docs removed, 15 GB model dir deleted, manager reinstalled.
+- Next: answer owner questions on Qwen4 MoE cache vs KV and possible small models faster/better than Ling-mini.
 
 ## Current milestone: 8 (report) — COMPLETE 2026-12-10 (rdna2/REPORT.md final: fork changes per commit, memory plan, verification table incl. what needs the card, projection, target runbook, known risks; flake gate result filled in, E35). Milestones 0-8 all landed. Next: none in the mission plan — the RX 6600 has not arrived; when it does, run `nix run .#doctor` and the gates on the real card and measure real speed against the projection (5.3 tok/s PROJECTED, E32/E33).
 

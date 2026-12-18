@@ -179,16 +179,6 @@ func buildServerArgs(opts *startOptions) []string {
 			"-b", "4096", "-ub", "1024", "-fa", "1",
 			"-ctk", "q4_0", "-ctv", "q4_0",
 			"--spec-type", "draft-mtp", "--fit", "off")
-	case archAfmoe:
-		// Trinity-Mini: no MTP head. --swa-full is required: the default
-		// 2048-token SWA ring truncates longer context. E54: 98304 context
-		// at cache 3072 measured ~21.5 tok/s; 131072/cache 2560 fell below
-		// 20 tok/s, cache 2816 left only ~0.5 GB VRAM free.
-		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
-			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
-			"--parallel", "1", "-lv", "4",
-			"-b", "4096", "-ub", "1024", "-fa", "1", "--spec-type", "none",
-			"--swa-full", "-ctk", "q4_0", "-ctv", "q4_0")
 	default: // generic presets (Ling): no MTP assumption
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),

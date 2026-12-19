@@ -22,6 +22,8 @@ the RX 6600, greedy sampling, manager defaults per preset.
 | `tiel-coder-q3xl` | 0/3 (server connection errors) | 0/4 (server connection errors) | 0/6 | 0/1 |
 | `ling-3.0-tiny-q4km` | 1/3 | **4/4** | 0/6 | 0/1 |
 | `minicpm5-15b-a2.5b-q4km` | 2/3 | 2/4 | 0/6 | 0/1 |
+| `zaya1.5-8b-diffusion-q4km` | 1/3 | 3/4 | 0/6 | 0/1 |
+| `lfm2.5-24b-a2b-qad-q4` | 1/3 | 2/4 | 0/6 | 0/1 |
 
 ## Per-task detail
 

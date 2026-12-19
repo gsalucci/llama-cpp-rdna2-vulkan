@@ -520,4 +520,5 @@ ZAYA1.5-8B-Diffusion (Zyphra): official Q4_K_M 5.61 GB. 8.8B total / 1.3B active
 LFM2.5-24B-A2B (Liquid AI): official QAD-Q4_0 13.58 GB, the quantization-aware distillation checkpoint trained to recover Q4_0 accuracy. 24B total / 2.45B active MoE, 131072 context.
 - Cache sweep at ctx 131072, q4_0 KV, `-ub 1024`: cache 1664 18.43 tok/s; 2560 21.2; 3072 22.96; 4096 26.46 -> chosen 4096. Final: prefill 81.6, known 10/10, 32k needle 3/3 at a 1024-token budget (0/3 at 256: empty content, reasoning), idle VRAM 6652 MiB.
 - Terminal-Bench 2.1 subset: 1/3 (git-multibranch pass).
+Full harness matrix for both (E59 harness, one attempt): ZAYA TB 2.1 1/3, Linux core 3/4 (only openssl timed out), Polyglot 0/6 (2 trials missing the reward file), SWE-bench Verified 0/1; LFM TB 2.1 1/3, Linux core 2/4 (fibonacci fail, openssl timeout), Polyglot 0/6, SWE-bench Verified 0/1.
 Both presets are in the manager catalog (ZAYA `zaya` branch: full offload, q4_0, ub1024; LFM `lfm2moe` branch: -cmoe, cache 4096, q4_0, ub1024).

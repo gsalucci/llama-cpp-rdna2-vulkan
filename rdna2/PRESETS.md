@@ -1,0 +1,65 @@
+# Presets: models, quantization, context, cache, measured results
+
+Reference sheet for every preset in the `llama-manager` catalog, plus the
+presets removed so far. All speed numbers are measurements on the RX 6600
+(8 GB, Vulkan, Ryzen 7 5700X, 32 GB RAM), greedy sampling. Details and per-run
+evidence: `rdna2/EVIDENCE.md` (E41-E56); flags: `rdna2/GUIDE.md` section 5.
+
+## Current catalog (2026-12-19)
+
+| Preset ID | Model | Quant | File size | Context | KV | MoE cache | Gen tok/s | Prefill tok/s | Idle VRAM | Known answers | Terminal-Bench subset |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `unsloth-flint-iq2xxs` (default) | Flint-v1.1 40B-A2.5B | IQ2_XXS | 11.9 GB | 262144 | q4_0 | 3072 MiB | 31.1 | 592 (4k) | ~7.5 GB | 9/10 | n/d |
+| `ista-qwen4-iq2s` | Qwen4-35B-A3B | IQ2_S | 13.4 GB | 262144 | q4_0 | 1664 MiB | 35.5 | 385 (3.1k) | 7520 MiB | 9/10 | n/d |
+| `ukisai-qwen4-iq2xxs` | Swift-Qwen4-35B-A3B | IQ2_XXS | 11.9 GB | 262144 | q4_0 | 1664 MiB | 33.9 | 387 (3.1k) | 7515 MiB | 9/10 | n/d |
+| `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | Q3_K_XL | 16.1 GB | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | n/d |
+| `ring-mini-2.0-q4km` | Ring-mini-2.0 | Q4_K_M | 9.91 GB | 32768 | q8_0 | 4096 MiB | 77.8 | 157 (90 tok) | 7043 MiB | 8/10 | 1/4 |
+| `ling-3.0-tiny-q4km` | Ling-3.0-tiny | Q4_K_M | 4.82 GB | 131072 | q4_0 | full offload | **121.8** | 578 (89 tok) | 6655 MiB | **10/10** | 2/4 |
+| `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | Q4_K_M | 9.12 GB | 131072 | q4_0 | 1664 MiB | 22.2 | 119 (86 tok) | 5537 MiB | **10/10** | **3/4** |
+
+Notes:
+
+- **Quantization**: IQ2_S / IQ2_XXS for the Qwen4/Flint anchors (GSQ-RCO mixed
+  per-tensor, owner decision: Q2-class maximum compression), Q3_K_XL for
+  Tiel-Coder (MTP GGUF), Q4_K_M for Ring, Ling-3.0-tiny and MiniCPM5.
+- **Context**: native/trained maximum per model is larger for some presets
+  (MiniCPM5 524288, Ling-3.0-tiny 131072 native with 262144 via YaRN,
+  Ring 32768 native with 128K via YaRN); the preset value is what is served.
+- **KV**: q4_0 halves KV VRAM/traffic vs q8_0. Ring keeps q8_0 (32k context is
+  cheap). Flint/Qwen4/Tiel and the two new presets use q4_0.
+- **MoE cache**: VRAM cache of hot experts (`--moe-cache-mib`); experts stay
+  pinned in RAM (`-lm none`). Ling-3.0-tiny is 4.82 GB and fits fully in VRAM,
+  so no cache is used. MiniCPM5 at 131072 context uses 1664 MiB.
+- **Prefill**: values from short prompts (86-90 tokens) understate long-prompt
+  throughput; compare them only within the same prompt length.
+- **Terminal-Bench subset**: real harness (`terminal-bench-core` 0.1.1,
+  terminus agent, Docker, `--n-concurrent 1 --n-attempts 1`) on four fixed
+  tasks: `hello-world`, `fibonacci-server`, `openssl-selfsigned-cert`,
+  `heterogeneous-dates`. Single attempt: indicative, not a leaderboard score.
+- **Idle VRAM** includes the desktop baseline (~0.6-1 GB).
+
+## Quantization comparison (same model, different rung)
+
+- Ring-mini-2.0 Q2_K (official, 6.07 GB) vs Q4_K_M (official, 9.91 GB), same
+  flags: Q2 generated 28334 tokens in one episode without stopping (450 s,
+  then the 32768 context truncated it) and scored 0/4 on the subset; Q4
+  scored 1/4 with bounded outputs. **Q2_K rejected for reasoning models.**
+- Third-party ladders (bartowski, bloomer010) offer extra rungs with imatrix:
+  Ring IQ2_S 4.70 GB, Ling-3.0-tiny IQ2_M 2.70 GB, MiniCPM5 IQ3_XS 7.00 GB /
+  IQ2_S 5.29 GB. No published per-model quality deltas exist; local A/B is
+  required. Official repos were chosen for the adopted presets.
+
+## Removed presets
+
+| Preset | Model | Quant | Removed | Reason |
+|---|---|---|---|---|
+| `ling-mini-q4km` | Ling-mini-2.0 | Q4_K_M | 2026-12-19 (E56) | Replaced by Ring-mini-2.0, Ling-3.0-tiny, MiniCPM5-15B-A2.5B (owner decision) |
+| `trinity-mini-q4km` | Trinity-Mini | Q4_K_M | 2026-12-19 (E55) | Heavy reasoner, weak long-context retrieval (0/3 at 32k), 21.6 tok/s |
+| inkling-2-mini | Inkling 2 Mini | GSQ-RCO IQ3_XXS | 2026-12-16 (E43) | ~17.5 tok/s plateau, looped compute-bound without MTP |
+
+## Hardware envelope
+
+RX 6600: 8573 MiB VRAM total, ~224 GB/s. Keep server idle VRAM under
+~7.7 GB and leave ~0.8-1 GB for prefill buffers. Models whose 4-bit file is
+under ~7 GB can live fully in VRAM; larger ones use the MoE expert cache
+path (experts pinned in host RAM, hot experts cached in VRAM).

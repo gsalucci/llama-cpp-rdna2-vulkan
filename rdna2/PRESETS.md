@@ -87,6 +87,31 @@ where a preset was re-measured in this sweep.
 | `trinity-mini-q4km` | Trinity-Mini | Q4_K_M | 2026-12-19 (E55) | Heavy reasoner, weak long-context retrieval (0/3 at 32k), 21.6 tok/s |
 | inkling-2-mini | Inkling 2 Mini | GSQ-RCO IQ3_XXS | 2026-12-16 (E43) | ~17.5 tok/s plateau, looped compute-bound without MTP |
 
+## Keeping release dates current
+
+The **Released** column is the first public release of the original model on
+Hugging Face (repo creation date). Update it when you revisit the presets:
+
+1. Query the model repo (or the GGUF repo when the base repo is gated):
+   `curl -s https://huggingface.co/api/models/<org>/<repo> | grep -o '"createdAt":"[^"]*"'`
+   Use `lastModified` to spot later revisions, but keep `createdAt` in the table:
+   it is the release date.
+2. To check whether the family has something newer, list the author's models
+   newest first:
+   `curl -s 'https://huggingface.co/api/models?author=<org>&sort=createdAt&direction=-1&limit=20'`
+   (for LiquidAI, inclusionAI, openbmb, unsloth, ukisai, peculiar-ragdoll...).
+3. Consider a swap when the preset is older than the newest generation of its
+   family (e.g. Ling 2.0 -> 3.x) or older than ~6 months. A newer model is a
+   candidate, not an automatic replacement: re-measure before adopting.
+4. Re-measure with the same harness used in E53-E57: 512-token coding
+   generation, 10 known-answer prompts, multi-needle at the target context,
+   and the terminal-bench 4-task subset when possible. Record the result in
+   `rdna2/EVIDENCE.md` and update this table only for adopted presets.
+5. After adopting, delete the old model dir and preset (and note it in the
+   removed table), so disk and catalog stay clean.
+
+Last verified: 2026-12-19.
+
 ## Hardware envelope
 
 RX 6600: 8573 MiB VRAM total, ~224 GB/s. Keep server idle VRAM under

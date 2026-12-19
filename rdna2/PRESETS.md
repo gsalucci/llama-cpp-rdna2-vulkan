@@ -7,20 +7,27 @@ evidence: `rdna2/EVIDENCE.md` (E41-E57); flags: `rdna2/GUIDE.md` section 5.
 
 ## Current catalog (2026-12-19)
 
-| Preset ID | Model | Quant | File size | Context | KV | MoE cache | Gen tok/s | Prefill tok/s | Idle VRAM | Known answers | Terminal-Bench subset |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `unsloth-flint-iq2xxs` (default) | Flint-v1.1 40B-A2.5B | IQ2_XXS | 11.9 GB | 262144 | q4_0 | 3072 MiB | 31.1 | 592 (4k) | ~7.5 GB | 9/10 | n/d |
-| `ista-qwen4-iq2s` | Qwen4-35B-A3B | IQ2_S | 13.4 GB | 262144 | q4_0 | 1664 MiB | 35.5 | 385 (3.1k) | 7520 MiB | 9/10 | n/d |
-| `ukisai-qwen4-iq2xxs` | Swift-Qwen4-35B-A3B | IQ2_XXS | 11.9 GB | 262144 | q4_0 | 1664 MiB | 33.9 | 387 (3.1k) | 7515 MiB | 9/10 | n/d |
-| `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | Q3_K_XL | 16.1 GB | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | n/d |
-| `ling-3.0-tiny-q4km` | Ling-3.0-tiny | Q4_K_M | 4.82 GB | 131072 | q4_0 | full offload | **104–122** | 578 (89 tok) | 6655 MiB | **10/10** | 2/4 |
-| `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | Q4_K_M | 9.12 GB | 262144 | q4_0 | 1664 MiB | 26.6 | 138 (86 tok) | 7220 MiB | **10/10** | **3/4** |
+| Preset ID | Model | Released | Quant | File size | Params B (total/active) | Context | KV | MoE cache | Gen tok/s | Prefill tok/s | Idle VRAM | Known answers | Terminal-Bench subset |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `unsloth-flint-iq2xxs` (default) | Flint-v1.1 40B-A2.5B | 2026-12-02 | IQ2_XXS | 11.9 GB | 39.8 / 2.5 | 262144 | q4_0 | 3072 MiB | 31.1 | 592 (4k) | ~7.5 GB | 9/10 | n/d |
+| `ista-qwen4-iq2s` | Qwen4-35B-A3B | 2026-12-03 | IQ2_S | 13.4 GB | 35 / 3 | 262144 | q4_0 | 1664 MiB | 35.5 | 385 (3.1k) | 7520 MiB | 9/10 | n/d |
+| `ukisai-qwen4-iq2xxs` | Swift-Qwen4-35B-A3B | 2026-12-07 | IQ2_XXS | 11.9 GB | 35 / 3 | 262144 | q4_0 | 1664 MiB | 33.9 | 387 (3.1k) | 7515 MiB | 9/10 | n/d |
+| `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | 2026-08-24 | Q3_K_XL | 16.1 GB | 35 / 3 | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | n/d |
+| `ling-3.0-tiny-q4km` | Ling-3.0-tiny | 2026-08-10 | Q4_K_M | 4.82 GB | 7.9 / 1.3 | 131072 | q4_0 | full offload | **104–122** | 578 (89 tok) | 6655 MiB | **10/10** | 2/4 |
+| `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | 2026-11-18 | Q4_K_M | 9.12 GB | 15 / 2.5 | 262144 | q4_0 | 1664 MiB | 26.6 | 138 (86 tok) | 7220 MiB | **10/10** | **3/4** |
 
 Notes:
 
+- **Released**: first public release of the original model on Hugging Face
+  (repo creation date), so we know when a preset is getting old. Tiel uses the
+  release of its GGUF repo (base repo gated). Flint is Flint-v1.1
+  (2026-12-02); the earlier Flint was 2026-10-21.
+- **Params B (total/active)**: architecture parameter counts in billions.
+  Quantization changes the bytes stored per weight, not the parameter count;
+  the quantized file size is in the next column.
 - **Quantization**: IQ2_S / IQ2_XXS for the Qwen4/Flint anchors (GSQ-RCO mixed
   per-tensor, owner decision: Q2-class maximum compression), Q3_K_XL for
-  Tiel-Coder (MTP GGUF), Q4_K_M for Ring, Ling-3.0-tiny and MiniCPM5.
+  Tiel-Coder (MTP GGUF), Q4_K_M for Ling-3.0-tiny and MiniCPM5.
 - **Context**: native/trained maximum per model is larger for some presets
   (MiniCPM5 524288, Ling-3.0-tiny 131072 native with 262144 via YaRN);
   the preset value is what is served.

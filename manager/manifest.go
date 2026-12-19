@@ -28,12 +28,16 @@ const (
 	archQwen4     = "qwen4"
 	archFlint     = "flint"
 	archQwen35moe = "qwen35moe"
+	archBailing3  = "bailing3"
+	archMinicpm5  = "minicpm5"
 
-	ukisaiMmprojName = "mmproj-BF16.gguf"
-	flintModelName   = "flint-v1.1-UD-IQ2_XXS.gguf"
-	tielModelName    = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
-	lingModelName    = "Ling-mini-2.0-Q4_K_M.gguf"
-	archGeneric      = "generic"
+	ukisaiMmprojName   = "mmproj-BF16.gguf"
+	flintModelName     = "flint-v1.1-UD-IQ2_XXS.gguf"
+	tielModelName      = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
+	ringModelName      = "Ring-mini-2.0-Q4_K_M.gguf"
+	ling3TinyModelName = "Ling-3.0-tiny-Q4_K_M.gguf"
+	minicpm5ModelName  = "MiniCPM5-15B-A2.5B-Q4_K_M.gguf"
+	archGeneric        = "generic"
 )
 
 type modelFile struct {
@@ -110,17 +114,43 @@ var modelCatalog = []modelPreset{
 		Main: tielModelName, Ctx: 229376, MoeCache: 2048,
 	},
 	{
-		// The fast "small" model (E50): 16B total / 1.4B active MoE,
-		// measured 68-70 tok/s on the RX 6600. No MTP head -> generic flags.
-		// Trained context is 32768.
-		ID: "ling-mini-q4km", Display: "Ling-mini-2.0 Q4_K_M (Vulkan)", Arch: archGeneric,
-		Alias:   "ling-mini-2.0",
-		BaseURL: "https://huggingface.co/inclusionAI/Ling-mini-2.0-GGUF/resolve/main",
+		// Ling's reasoning-tuned sibling: same bailingmoe2 base, Long-CoT
+		// SFT + RLVR + RLHF. Same 32768 trained context as the Ling-mini
+		// generation it replaces, so the same generic flags apply.
+		ID: "ring-mini-2.0-q4km", Display: "Ring-mini-2.0 Q4_K_M (Vulkan)", Arch: archGeneric,
+		Alias:   "ring-mini-2.0",
+		BaseURL: "https://huggingface.co/inclusionAI/Ring-mini-2.0-GGUF/resolve/main",
 		Files: []modelFile{
-			{Remote: lingModelName, Name: lingModelName,
-				SHA256: "ebdd2df3bf18c5acd8537b8af5ad42253078ddd6ae49eed040376e9e9e0c1016", Size: 9911575072},
+			{Remote: ringModelName, Name: ringModelName,
+				SHA256: "d93f772a50452fb1cd8e5289b912a1123dbabab59a11bf3a090af2cb612f2144", Size: 9911571392},
 		},
-		Main: lingModelName, Ctx: 32768, MoeCache: 4096,
+		Main: ringModelName, Ctx: 32768, MoeCache: 4096,
+	},
+	{
+		// Ling 3.0 generation: 7.9B total / 1.3B active MoE with KDA+MLA
+		// hybrid attention, 131072 trained context (256K via YaRN) and
+		// built-in MTP layers. Q4_K_M is 4.82 GiB and fits fully in VRAM.
+		ID: "ling-3.0-tiny-q4km", Display: "Ling-3.0-tiny Q4_K_M (Vulkan)", Arch: archBailing3,
+		Alias:   "ling-3.0-tiny",
+		BaseURL: "https://huggingface.co/inclusionAI/Ling-3.0-tiny-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: ling3TinyModelName, Name: ling3TinyModelName,
+				SHA256: "246d67d45f5b0c7447ca0ce0bdb8b46b8a47b593c5068635dc16422c051d7be9", Size: 4823894944},
+		},
+		Main: ling3TinyModelName, Ctx: 131072,
+	},
+	{
+		// MiniCPM5: 15B total / 2.5B active MoE, 512K trained context,
+		// hybrid thinking, agentic post-training. Q4_K_M is 9.12 GB, so
+		// experts stay host-resident with a VRAM MoE cache.
+		ID: "minicpm5-15b-a2.5b-q4km", Display: "MiniCPM5-15B-A2.5B Q4_K_M (Vulkan)", Arch: archMinicpm5,
+		Alias:   "minicpm5-15b-a2.5b",
+		BaseURL: "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: minicpm5ModelName, Name: minicpm5ModelName,
+				SHA256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523", Size: 9115883936},
+		},
+		Main: minicpm5ModelName, Ctx: 131072, MoeCache: 1664,
 	},
 }
 

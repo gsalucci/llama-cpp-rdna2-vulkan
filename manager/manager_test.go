@@ -54,6 +54,19 @@ func TestBuildServerArgsTiel(t *testing.T) {
 	}
 }
 
+func TestBuildServerArgsLing3TinyAndMinicpm5(t *testing.T) {
+	ling3 := strings.Join(buildServerArgs(&startOptions{Arch: archBailing3, Model: "/m/ling3.gguf", Alias: "ling-3.0-tiny", Host: "127.0.0.1", Port: 8080, Context: 131072}), " ")
+	wantLing3 := "-m /m/ling3.gguf -ngl 99 -lm none -c 131072 --parallel 1 -lv 4 -b 4096 -ub 512 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias ling-3.0-tiny --host 127.0.0.1 --port 8080"
+	if ling3 != wantLing3 {
+		t.Fatalf("ling-3.0-tiny args mismatch:\n got: %s\nwant: %s", ling3, wantLing3)
+	}
+	minicpm := strings.Join(buildServerArgs(&startOptions{Arch: archMinicpm5, Model: "/m/minicpm5.gguf", Alias: "minicpm5-15b-a2.5b", Host: "127.0.0.1", Port: 8080, Context: 131072, MoeCacheMiB: 1664}), " ")
+	wantMinicpm := "-m /m/minicpm5.gguf -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 131072 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias minicpm5-15b-a2.5b --host 127.0.0.1 --port 8080"
+	if minicpm != wantMinicpm {
+		t.Fatalf("minicpm5 args mismatch:\n got: %s\nwant: %s", minicpm, wantMinicpm)
+	}
+}
+
 func TestBuildServerArgsNoOptionalFiles(t *testing.T) {
 	args := buildServerArgs(&startOptions{Model: "/m/custom.gguf", Alias: "custom", Host: "0.0.0.0", Port: 9999, Context: 32768})
 	joined := strings.Join(args, " ")

@@ -11,20 +11,22 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 
 | | before (shipping flags) | now (manager defaults) |
 |---|---|---|
-| Generation | 5.0 tok/s | **25.1–75.8 tok/s** by preset (default Flint ~31) |
-| Prefill | ~6–190 tok/s depending on case | **385–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
-| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 32768 Ling |
+| Generation | 5.0 tok/s | **22.2–121.8 tok/s** by preset (default Flint ~31) |
+| Prefill | ~6–190 tok/s depending on case | **119–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
+| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 131072 Ling-3.0-tiny, MiniCPM5; 32768 Ring |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
-> **Update 2026-12-19 (E53/E54/E55):** the manager serves five tuned presets:
+> **Update 2026-12-19 (E53/E54/E56):** the manager serves six tuned presets:
 > `unsloth-flint-iq2xxs` (default, 262144 context, ~31 tok/s),
 > `ista-qwen4-iq2s` and `ukisai-qwen4-iq2xxs` (262144, ~34–35 tok/s),
-> `tiel-coder-q3xl` (229376, ~25 tok/s), `ling-mini-q4km` (32768, ~75.8 tok/s).
-> All use q4_0 KV except Ling (q8_0). Inkling 2 Mini (17.5 tok/s, looped
-> compute-bound without MTP) and Trinity-Mini (weak long-context retrieval
-> and heavy reasoning, E54) were tried and removed; do not retry them, see
-> `rdna2/MODELS.md`. Sections 1–4 describe Qwen4 mechanics; section 5
-> lists the exact per-preset flags and measured results.
+> `tiel-coder-q3xl` (229376, ~25 tok/s), `ring-mini-2.0-q4km` (32768, ~78 tok/s),
+> `ling-3.0-tiny-q4km` (131072, ~122 tok/s) and `minicpm5-15b-a2.5b-q4km`
+> (131072, ~22 tok/s). Inkling 2 Mini (17.5 tok/s, looped compute-bound
+> without MTP), Trinity-Mini (weak long-context retrieval and heavy
+> reasoning, E54) and Ling-mini-2.0 (replaced, E56) were removed; do not
+> retry them, see `rdna2/MODELS.md`. Sections 1–4 describe Qwen4
+> mechanics; section 5 lists the exact per-preset flags and measured
+> results.
 
 ## 1. The model
 
@@ -68,21 +70,26 @@ same RCO family, roughly 13.4 GB and 11.9 GB shard1 files.)
 
 ## 2. Context: how much each preset has
 
-Final manager defaults (measured, E53/E54):
+Final manager defaults (measured, E53/E54/E56):
 
-| Preset | Context | KV | MoE cache | Generation | 64k needle |
+| Preset | Context | KV | MoE cache | Generation | Known answers |
 |---|---|---|---|---|---|
-| Flint IQ2_XXS | 262144 | q4_0 | 3072 | 31.1 tok/s | 3/3 |
-| ISTA Qwen4 IQ2_S | 262144 | q4_0 | 1664 | 35.5 tok/s | 3/3 |
-| Swift Qwen4 IQ2_XXS | 262144 | q4_0 | 1664 | 33.9 tok/s | 3/3 |
-| Tiel-Coder Q3_K_XL | 229376 | q4_0 | 2048 | 25.1 tok/s | 3/3 |
-| Ling-mini-2.0 Q4_K_M | 32768 | q8_0 | 4096 | 75.8 tok/s | 3/3 (32k) |
+| Flint IQ2_XXS | 262144 | q4_0 | 3072 | 31.1 tok/s | 9/10 |
+| ISTA Qwen4 IQ2_S | 262144 | q4_0 | 1664 | 35.5 tok/s | 9/10 |
+| Swift Qwen4 IQ2_XXS | 262144 | q4_0 | 1664 | 33.9 tok/s | 9/10 |
+| Tiel-Coder Q3_K_XL | 229376 | q4_0 | 2048 | 25.1 tok/s | 9/10 |
+| Ring-mini-2.0 Q4_K_M | 32768 | q8_0 | 4096 | 77.8 tok/s | 8/10 |
+| Ling-3.0-tiny Q4_K_M | 131072 | q4_0 | full offload | 121.8 tok/s | 10/10 |
+| MiniCPM5-15B-A2.5B Q4_K_M | 131072 | q4_0 | 1664 | 22.2 tok/s | 10/10 |
 
 - KV q4_0 halves KV traffic/VRAM vs q8_0 and enables 262144 context
   (Qwen4 KV at 262144 is ~2.9 GB; 65536 needs ~0.7 GB).
 - Qwen4 presets must use `-ub 768`: `-ub 1024` lost the Vulkan device
   at 64k prefill, `-ub 2048` already at 32k (E54).
-- Ling-mini-2.0 trained context is 32768, so that is its maximum.
+- Ling-3.0-tiny uses `-ub 512`: `-ub 2048` lost the Vulkan device on a
+  32k prefill (E56).
+- Ring-mini-2.0 and Ling-mini-2.0 before it are trained at 32768;
+  Ling-3.0-tiny is trained at 131072 (256K via YaRN), MiniCPM5 at 524288.
 - Override with `llama-manager start --ctx <n> --moe-cache-mib <m>`.
 
 ## 3. Memory map: SSD, RAM, VRAM
@@ -199,22 +206,48 @@ VRAM 7.5–7.7 GB, 32k and 64k needle 3/3, known-answers 9/10. Cache 2560
 at 196k broke known-answers (0/10); 245760 needs cache ≤1408 and drops
 to ~20.4 tok/s (E54).
 
-**Ling-mini-2.0** (`ling-mini-q4km`; arch `generic`, no MTP) — context
+**Ring-mini-2.0** (`ring-mini-2.0-q4km`; arch `generic`, no MTP) — context
 32768 (trained max), q8_0 KV, cache 4096, batch 4096/ubatch 2048:
 ```
--m <ling> --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 4096
+-m <ring> --no-mmproj-offload -ngl 99 -cmoe -lm none --moe-cache-mib 4096
 -c 32768 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q8_0 -ctv q8_0
---spec-type none --alias ling-mini-2.0 --host 127.0.0.1 --port 8080
+--spec-type none --alias ring-mini-2.0 --host 127.0.0.1 --port 8080
 ```
-Measured 75.8 tok/s, prefill 1892, VRAM 6.6 GB, 32k needle 3/3,
-known-answers 8/10 (E54).
+Measured 77.8 tok/s, prefill 157 (90-token prompt), VRAM 7.0 GB,
+known-answers 8/10. Reasoning-tuned sibling of Ling (Long-CoT + RLVR +
+RLHF). Its official Q2_K was rejected: degenerate 28k-token loop on
+terminal-bench (E56).
+
+**Ling-3.0-tiny** (`ling-3.0-tiny-q4km`; arch `bailing3`, hybrid KDA+MLA,
+MTP layers present but speculation off) — context 131072, q4_0 KV, full
+offload (no MoE cache), batch 4096/ubatch 512:
+```
+-m <ling3> -ngl 99 -lm none -c 131072 --parallel 1 -lv 4 -b 4096 -ub 512
+-fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --alias ling-3.0-tiny
+--host 127.0.0.1 --port 8080
+```
+Measured 121.8 tok/s, prefill 578, VRAM 6.7 GB, known-answers 10/10.
+`-ub 2048` lost the Vulkan device on a 32k prefill (E56). Q4_K_M 4.82 GB
+fits fully in VRAM, so no expert cache is used.
+
+**MiniCPM5-15B-A2.5B** (`minicpm5-15b-a2.5b-q4km`; arch `minicpm5`, no
+MTP) — context 131072 of 524288 trained, q4_0 KV, cache 1664, batch
+4096/ubatch 2048:
+```
+-m <minicpm5> -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 131072
+--parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0
+--spec-type none --alias minicpm5-15b-a2.5b --host 127.0.0.1 --port 8080
+```
+Measured 22.2 tok/s, prefill 119, VRAM 5.5 GB, known-answers 10/10.
+Best terminal-bench subset of the small presets (3/4, E56).
 
 Flag reference: `-ngl 99` dense layers on GPU · `-cmoe` experts in host
 RAM · `-lm none` experts pinned · `--moe-cache-mib` VRAM cache of hot
 experts · `-c/--ctx` context length · `-fa 1` flash attention ·
 `-ctk/-ctv q4_0|q8_0` quantized KV · `--spec-type draft-mtp` MTP
-speculation (absent on Ling) · `--ple` n-gram table shard ·
-`--no-mmproj-offload` vision projector on CPU (saves VRAM).
+speculation (absent on Ring/Ling-3.0-tiny/MiniCPM5 presets) · `--ple`
+n-gram table shard · `--no-mmproj-offload` vision projector on CPU
+(saves VRAM).
 
 Minimum requirements: ~14 GB of free RAM for pinned experts (less with
 `-- -lm mmap` passthrough). VRAM: 8 GB card; measured presets use
@@ -248,7 +281,7 @@ replaces only `providers.<key>`, writes atomically after a
 config file → created with the provider block. Invalid JSON → error,
 file untouched. Presets: `unsloth-flint-iq2xxs` (default),
 `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`, `tiel-coder-q3xl`,
-`ling-mini-q4km`.
+`ring-mini-2.0-q4km`, `ling-3.0-tiny-q4km`, `minicpm5-15b-a2.5b-q4km`.
 
 Operational notes:
 
@@ -266,14 +299,16 @@ Operational notes:
 
 ## 7. State at 2026-12-19
 
-- Five tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
-  Qwen4 Swift, Tiel-Coder, Ling-mini-2.0; per-preset flags and
-  measurements in section 5 and E53/E54. Inkling 2 Mini (E43) and
-  Trinity-Mini (E55) were tried and removed; do not retry them
+- Six tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
+  Qwen4 Swift, Tiel-Coder, Ring-mini-2.0, Ling-3.0-tiny,
+  MiniCPM5-15B-A2.5B; per-preset flags and measurements in section 5
+  and E53/E54/E56. Inkling 2 Mini (E43), Trinity-Mini (E55) and
+  Ling-mini-2.0 (E56, replaced) were removed; do not retry them
   (`MODELS.md`).
-- All presets measured on the RX 6600; 64k needle validation passed on
-  Flint, ISTA, Swift, Tiel; Ling-mini-2.0 validated at its 32k maximum.
+- All presets measured on the RX 6600. 64k needle validation passed on
+  Flint, ISTA, Swift, Tiel. Real terminal-bench subset (E56):
+  MiniCPM5 3/4, Ling-3.0-tiny 2/4, Ring Q4 1/4, Ring Q2 0/4.
 - Server runs via `llama-manager start` on :8080. Stop/start cycle
   verified on the real model (E42).
-- Full evidence: `rdna2/EVIDENCE.md` E37–E55. Historical numbers from
+- Full evidence: `rdna2/EVIDENCE.md` E37–E56. Historical numbers from
   the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

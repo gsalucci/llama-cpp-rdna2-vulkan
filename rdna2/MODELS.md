@@ -123,13 +123,37 @@ Next step evaluated: expert pruning targeted at coding/agentic use
 
 ### Ling-mini-2.0 / Ring-mini-2.0 (InclusionAI)
 
-- 16.3B total / 1.43B active (1/32), **32,768 max context**
-- GGUFs available (including official inclusionAI ones); quality below
-  the 30B MoE class and half the context: rejected for serious agentic
-  use, fine as a small/fast secondary model
-- Measured RX 6600 (E54): Q4_K_M preset `ling-mini-q4km`, ctx 32768,
-  q8_0 KV, cache 4096, `-b 4096 -ub 2048`: **75.8 tok/s**, prefill 1892,
-  VRAM 6.6 GB, 32k needle 3/3, known-answers 8/10. Adopted.
+- 16.3B total / 1.43B active (1/32), **32,768 native context** (128K via
+  YaRN). Ling-mini-2.0 was adopted in E54 and **removed 2026-12-19**
+  (E56, owner decision: replaced by newer models).
+- Ring-mini-2.0 is the reasoning-tuned sibling (Long-CoT SFT + RLVR +
+  RLHF), same base and context. Measured RX 6600 (E56): Q4_K_M preset
+  `ring-mini-2.0-q4km`, ctx 32768, q8_0 KV, cache 4096, `-b 4096 -ub 2048`:
+  **77.8 tok/s**, prefill 157 (90-token prompt), VRAM 7.0 GB,
+  known-answers 8/10, terminal-bench subset 1/4. Adopted.
+- Its official Q2_K (6.07 GB) collapses on reasoning: 28,334-token
+  runaway generation, terminal-bench 0/4. Do not use Q2.
+
+### Ling-3.0-tiny (InclusionAI)
+
+- Ling 3.0 generation: **7.9B total / 1.3B active** MoE, 128 experts
+  top-8 + shared, hybrid KDA+MLA attention, **131,072 native context**
+  (262,144 via YaRN), built-in MTP/NEXTN layers, MIT.
+- Measured RX 6600 (E56): Q4_K_M preset `ling-3.0-tiny-q4km`, ctx 131072,
+  q4_0 KV, full offload (4.82 GB fits VRAM), `-ub 512`:
+  **121.8 tok/s**, prefill 578, VRAM 6.7 GB, known-answers 10/10,
+  terminal-bench subset 2/4. `-ub 2048` lost the Vulkan device on a 32k
+  prefill. Adopted.
+
+### MiniCPM5-15B-A2.5B (OpenBMB)
+
+- **15B total / 2.5B active** MoE (160 experts, 16+1 shared), 28 layers,
+  **524,288 trained context**, hybrid thinking, agentic RL + on-policy
+  distillation, Apache-2.0.
+- Measured RX 6600 (E56): Q4_K_M preset `minicpm5-15b-a2.5b-q4km`,
+  ctx 131072, q4_0 KV, cache 1664, `-b 4096 -ub 2048`: **22.2 tok/s**,
+  prefill 119, VRAM 5.5 GB, known-answers 10/10, terminal-bench subset
+  **3/4** (best of the small presets). Adopted.
 
 ### ERNIE-4.5-21B-A3B (Baidu)
 

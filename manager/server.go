@@ -179,7 +179,27 @@ func buildServerArgs(opts *startOptions) []string {
 			"-b", "4096", "-ub", "1024", "-fa", "1",
 			"-ctk", "q4_0", "-ctv", "q4_0",
 			"--spec-type", "draft-mtp", "--fit", "off")
-	default: // generic presets (Ling): no MTP assumption
+	case archBailing3:
+		// Ling-3.0-tiny: 7.9B total / 1.3B active, Q4_K_M 4.82 GiB fits
+		// fully in 8 GB VRAM, so no expert cache: full offload, q4_0 KV
+		// for the 131072 context. -ub 512: at -ub 2048 a 32k-token prefill
+		// lost the Vulkan device (vk::DeviceLostError, VRAM pressure);
+		// -ub 512 completed the same prefill. It ships MTP layers; the
+		// preset starts with speculation off until draft-mtp is measured.
+		args = append(args, "-ngl", "99", "-lm", "none",
+			"-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4", "-b", "4096", "-ub", "512",
+			"-fa", "1", "-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
+	case archMinicpm5:
+		// MiniCPM5-15B-A2.5B: 9.12 GB Q4_K_M does not fit 8 GB VRAM;
+		// experts host-resident with a VRAM MoE cache (Qwen4 pattern),
+		// q4_0 KV to keep long context affordable.
+		args = append(args, "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4",
+			"-b", "4096", "-ub", "2048", "-fa", "1",
+			"-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
+	default: // generic presets (Ling, Ring): no MTP assumption
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
 			"--parallel", "1", "-lv", "4", "-b", "4096", "-ub", "2048",

@@ -500,3 +500,14 @@ MiniCPM5-15B-A2.5B Q4_K_M:
 
 ## E58 — 2026-12-19 — Ring-mini-2.0 removed (owner decision)
 Ring-mini-2.0 was dominated in every measurement by Ling-3.0-tiny: context 32768 vs 131072, generation ~78 vs ~122 tok/s, known-answers 8/10 vs 10/10, terminal-bench subset 1/4 vs 2/4. Ring has no advantage left in the catalog, so its preset was removed from `manager/manifest.go` and its model dir deleted (~9.9 GB). Its measurements (E56/E57) remain as history; do not retry. The generic `archGeneric` server branch stays as a fallback for custom models (no preset uses it now).
+
+## E59 — 2026-12-19 overnight — official harnesses: Terminal-Bench 2.1, Linux core, Aider Polyglot, SWE-bench Verified
+One attempt per task, one preset at a time on the RX 6600, manager defaults. Datasets: official `terminal-bench/terminal-bench-2-1` (TB 2.1), `terminal-bench-core` 0.1.1 (Linux), `aider/aider-polyglot`, `swe-bench/swe-bench-verified`; agents `terminus-2`, `terminus`, `aider`, `swe-agent`. Samples: TB 2.1 3 tasks (`overfull-hbox`, `fix-git`, `git-multibranch`), Linux 4 tasks (`hello-world`, `openssl-selfsigned-cert`, `heterogeneous-dates`, `fibonacci-server`), Polyglot 8 requested (6 completed), SWE-V 1 task (`matplotlib__matplotlib-14623`).
+Results (pass/total):
+- Flint: TB 1/3, Linux 1/4, Polyglot 0/6, SWE-V 0/1
+- ISTA: TB 2/3, Linux 3/4, Polyglot 0/6, SWE-V 0/1
+- Swift: TB 3/3, Linux 2/4, Polyglot 0/6, SWE-V 0/1
+- Tiel: TB 0/3 and Linux 0/4, both with llama-server connection errors (`litellm.InternalServerError`, `unknown_agent_error`): the preset at 229376 context is not stable under agentic load.
+- Ling-3.0-tiny: TB 1/3, Linux 4/4, Polyglot 0/6, SWE-V 0/1
+- MiniCPM5: TB 2/3, Linux 2/4, Polyglot 0/6, SWE-V 0/1
+Polyglot 0/6 on every preset: aider edit format, 2 trials without reward file; measures aider compatibility, not raw coding. SWE-V single task failed on all presets: no separation. TB and Linux single attempts with 3-4 tasks: one task is noise, indicative only, not leaderboard numbers. The first Linux rerun was invalid (missing `OPENAI_API_KEY`) and was rerun. Full tables: `rdna2/PRESETS.md`, `tests/tests-execution/RESULTS.md`.

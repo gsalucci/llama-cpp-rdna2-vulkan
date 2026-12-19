@@ -8,6 +8,8 @@ Update after every step. Keep under 150 lines. Read MISSION.md, this file, last 
 - Optimization sweep (E57): draft-mtp unsupported for Ring/Ling-3.0-tiny, Ling-3.0-tiny YaRN 262k crashed (DeviceLostError), MiniCPM5 context raised 131072 -> 262144.
 - Ling-mini-2.0 removed 2026-12-19 (E56), replaced by Ling-3.0-tiny and MiniCPM5-15B-A2.5B (owner decision). Trinity-Mini removed earlier (E55).
 - Real terminal-bench runs (core 0.1.1, 4-task subset, 1 attempt): MiniCPM5 3/4, Ling-3.0-tiny 2/4, Ring Q4 1/4, Ring Q2 0/4 (degenerate 28k-token loop, Q2 rejected).
+- Official harness matrix 2026-12-19 (E59): TB 2.1 / Linux core / Polyglot / SWE-bench Verified on all presets; tables in `rdna2/PRESETS.md` and `tests/tests-execution/RESULTS.md`. Tiel's server dies under agentic load; Polyglot 0/6 everywhere (aider format); SWE-V 0/1 everywhere.
+- Next: commit E59 docs, clean run artifacts.
 - Next: commit/push E58, reinstall Nix manager, refresh OpenCode provider block.
 
 ## Current milestone: 8 (report) — COMPLETE 2026-12-10 (rdna2/REPORT.md final: fork changes per commit, memory plan, verification table incl. what needs the card, projection, target runbook, known risks; flake gate result filled in, E35). Milestones 0-8 all landed. Next: none in the mission plan — the RX 6600 has not arrived; when it does, run `nix run .#doctor` and the gates on the real card and measure real speed against the projection (5.3 tok/s PROJECTED, E32/E33).

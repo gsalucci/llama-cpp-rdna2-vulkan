@@ -298,5 +298,5 @@ Operational notes:
   MiniCPM5 3/4, Ling-3.0-tiny 2/4 (Ring, removed, was 1/4 Q4 and 0/4 Q2).
 - Server runs via `llama-manager start` on :8080. Stop/start cycle
   verified on the real model (E42).
-- Full evidence: `rdna2/EVIDENCE.md` E37–E58. Historical numbers from
+- Full evidence: `rdna2/EVIDENCE.md` E37–E59. Historical numbers from
   the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

@@ -15,7 +15,7 @@ evidence: `rdna2/EVIDENCE.md` (E41-E56); flags: `rdna2/GUIDE.md` section 5.
 | `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | Q3_K_XL | 16.1 GB | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | n/d |
 | `ring-mini-2.0-q4km` | Ring-mini-2.0 | Q4_K_M | 9.91 GB | 32768 | q8_0 | 4096 MiB | 77.8 | 157 (90 tok) | 7043 MiB | 8/10 | 1/4 |
 | `ling-3.0-tiny-q4km` | Ling-3.0-tiny | Q4_K_M | 4.82 GB | 131072 | q4_0 | full offload | **121.8** | 578 (89 tok) | 6655 MiB | **10/10** | 2/4 |
-| `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | Q4_K_M | 9.12 GB | 131072 | q4_0 | 1664 MiB | 22.2 | 119 (86 tok) | 5537 MiB | **10/10** | **3/4** |
+| `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | Q4_K_M | 9.12 GB | 262144 | q4_0 | 1664 MiB | 26.6 | 138 (86 tok) | 7220 MiB | **10/10** | **3/4** |
 
 Notes:
 
@@ -36,7 +36,25 @@ Notes:
   terminus agent, Docker, `--n-concurrent 1 --n-attempts 1`) on four fixed
   tasks: `hello-world`, `fibonacci-server`, `openssl-selfsigned-cert`,
   `heterogeneous-dates`. Single attempt: indicative, not a leaderboard score.
+  MiniCPM5 was run at 131072 context, before its context was raised to 262144.
 - **Idle VRAM** includes the desktop baseline (~0.6-1 GB).
+
+## Optimization sweep (E57)
+
+Tested per preset: KV type, MoE cache size, ubatch, context extension (YaRN),
+speculation. Adopted changes: MiniCPM5 context 131072 -> 262144 (65k needle
+3/3, 26.6 tok/s). Rejected:
+
+- Ring YaRN 4x to 131072: 65-70 tok/s but 0/3 needle at 32k (1024-token
+  budget) and 0/3 at 65k (2048-token budget). Ring stays 32768.
+- Ring q4_0 KV + ub1024: 74.3 tok/s vs 72.9 base, but known-answers 7/10 vs
+  8/10. Ring stays q8_0/c4096/ub2048.
+- Ring and Ling-3.0-tiny `--spec-type draft-mtp`: server refused to start
+  (no usable MTP head in these GGUFs/build).
+- Ling-3.0-tiny YaRN 2x to 262144: 104 tok/s but 65k prefill crashed the
+  Vulkan device (`vk::DeviceLostError`). Stays 131072/ub512.
+- MiniCPM5 faster alternative at 131072: cache 3072 + ngram = 40.3 tok/s
+  (vs 26.6 at 262144). Speed option, not the default.
 
 ## Quantization comparison (same model, different rung)
 

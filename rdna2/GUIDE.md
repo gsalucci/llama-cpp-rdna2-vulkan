@@ -13,7 +13,7 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 |---|---|---|
 | Generation | 5.0 tok/s | **22.2–121.8 tok/s** by preset (default Flint ~31) |
 | Prefill | ~6–190 tok/s depending on case | **119–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
-| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift); 229376 Tiel; 131072 Ling-3.0-tiny, MiniCPM5; 32768 Ring |
+| Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift, MiniCPM5); 229376 Tiel; 131072 Ling-3.0-tiny; 32768 Ring |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
 > **Update 2026-12-19 (E53/E54/E56):** the manager serves six tuned presets:
@@ -21,7 +21,7 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 > `ista-qwen4-iq2s` and `ukisai-qwen4-iq2xxs` (262144, ~34–35 tok/s),
 > `tiel-coder-q3xl` (229376, ~25 tok/s), `ring-mini-2.0-q4km` (32768, ~78 tok/s),
 > `ling-3.0-tiny-q4km` (131072, ~122 tok/s) and `minicpm5-15b-a2.5b-q4km`
-> (131072, ~22 tok/s). Inkling 2 Mini (17.5 tok/s, looped compute-bound
+> (262144, ~27 tok/s). Inkling 2 Mini (17.5 tok/s, looped compute-bound
 > without MTP), Trinity-Mini (weak long-context retrieval and heavy
 > reasoning, E54) and Ling-mini-2.0 (replaced, E56) were removed; do not
 > retry them, see `rdna2/MODELS.md`. Sections 1–4 describe Qwen4
@@ -80,7 +80,7 @@ Final manager defaults (measured, E53/E54/E56):
 | Tiel-Coder Q3_K_XL | 229376 | q4_0 | 2048 | 25.1 tok/s | 9/10 |
 | Ring-mini-2.0 Q4_K_M | 32768 | q8_0 | 4096 | 77.8 tok/s | 8/10 |
 | Ling-3.0-tiny Q4_K_M | 131072 | q4_0 | full offload | 121.8 tok/s | 10/10 |
-| MiniCPM5-15B-A2.5B Q4_K_M | 131072 | q4_0 | 1664 | 22.2 tok/s | 10/10 |
+| MiniCPM5-15B-A2.5B Q4_K_M | 262144 | q4_0 | 1664 | 26.6 tok/s | 10/10 |
 
 - KV q4_0 halves KV traffic/VRAM vs q8_0 and enables 262144 context
   (Qwen4 KV at 262144 is ~2.9 GB; 65536 needs ~0.7 GB).
@@ -231,15 +231,17 @@ Measured 121.8 tok/s, prefill 578, VRAM 6.7 GB, known-answers 10/10.
 fits fully in VRAM, so no expert cache is used.
 
 **MiniCPM5-15B-A2.5B** (`minicpm5-15b-a2.5b-q4km`; arch `minicpm5`, no
-MTP) — context 131072 of 524288 trained, q4_0 KV, cache 1664, batch
+MTP) — context 262144 of 524288 trained, q4_0 KV, cache 1664, batch
 4096/ubatch 2048:
 ```
--m <minicpm5> -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 131072
+-m <minicpm5> -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 262144
 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0
 --spec-type none --alias minicpm5-15b-a2.5b --host 127.0.0.1 --port 8080
 ```
-Measured 22.2 tok/s, prefill 119, VRAM 5.5 GB, known-answers 10/10.
-Best terminal-bench subset of the small presets (3/4, E56).
+Measured 26.6 tok/s, prefill 138, VRAM 7.2 GB, known-answers 10/10,
+65k needle 3/3. Best terminal-bench subset of the small presets (3/4 at
+131072, E56). Speed alternative at 131072 with cache 3072 + ngram:
+40.3 tok/s (E57).
 
 Flag reference: `-ngl 99` dense layers on GPU · `-cmoe` experts in host
 RAM · `-lm none` experts pinned · `--moe-cache-mib` VRAM cache of hot
@@ -310,5 +312,5 @@ Operational notes:
   MiniCPM5 3/4, Ling-3.0-tiny 2/4, Ring Q4 1/4, Ring Q2 0/4.
 - Server runs via `llama-manager start` on :8080. Stop/start cycle
   verified on the real model (E42).
-- Full evidence: `rdna2/EVIDENCE.md` E37–E56. Historical numbers from
+- Full evidence: `rdna2/EVIDENCE.md` E37–E57. Historical numbers from
   the original plan (pre-purchase RX 6600 projections): E30/E32/E33.

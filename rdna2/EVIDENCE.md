@@ -482,4 +482,18 @@ Real agent harness: `terminal-bench-core` 0.1.1 (the only terminal-bench dataset
 - Ring-mini-2.0 Q2_K (official 6.07 GB, same flags): TB subset 0/4. Quality collapse: one episode generated 28334 tokens in 450 s without stopping until the 32768 context truncated it; three tasks ended in agent timeout. Q2_K rejected; do not use for reasoning models.
 - Ling-3.0-tiny Q4_K_M (`bailingmoe3`, full offload, q4_0 KV, ctx 131072): 121.83 tok/s, prefill 578.4 (89-token prompt), known 10/10, VRAM 6655 MiB idle. TB subset 2/4 (hello-world, heterogeneous-dates). At `-ub 2048` a 32k-token needle prefill lost the Vulkan device (`vk::DeviceLostError`); `-ub 512` completed the same prefill, so the preset uses `-ub 512`. Needle at 32k with a 64-token budget returned empty content (`finish=length`, thinking consumed the budget): inconclusive, not a retrieval failure.
 - MiniCPM5-15B-A2.5B Q4_K_M (`minicpm5_moe`, -cmoe -lm none, q4_0 KV, cache 1664, ctx 131072): 22.16 tok/s, prefill 119.4 (86-token prompt), known 10/10, VRAM 5537 MiB idle. TB subset 3/4 (hello-world, openssl, heterogeneous-dates; fibonacci-server failed), the best of the four.
-Final presets: Ring `generic` ctx 32768 cache 4096; Ling-3.0-tiny `bailing3` ctx 131072 ub512; MiniCPM5 `minicpm5` ctx 131072 cache 1664. Default preset stays Flint.
+Final presets: Ring `generic` ctx 32768 cache 4096; Ling-3.0-tiny `bailing3` ctx 131072 ub512; MiniCPM5 `minicpm5` ctx 262144 cache 1664 (E57). Default preset stays Flint.
+
+## E57 — 2026-12-19 — optimization sweep for the three new presets (context, cache, ubatch, speculation)
+Same RX 6600 harness as E53/E54/E56: 512-token coding generation, prefill on a short 86-97-token prompt unless stated, known-answers = 10 exact prompts, needle = three unique codes at 20/50/80% depth. Idle VRAM includes the desktop baseline.
+Ring-mini-2.0 Q4_K_M:
+- base (q8_0 KV c4096 ub2048 ctx 32768): 72.94 tok/s, known 8/10, 32k needle 3/3 (finish stop, 1024 budget), VRAM 6828.
+- q4_0 KV c6144: 57.27, VRAM 7780 -> rejected. q4_0 KV c4096 ub1024: 74.31, known 7/10, 3/3, VRAM 6219 -> marginal +2% speed, lower known; base kept. ngram-map-k: 71.05, no gain. `--spec-type draft-mtp`: start failed (no usable MTP head).
+- YaRN 4x at ctx 131072 (c3072 or c4096): 65.9-70.2 tok/s, known 9/10, but 32k needle 0/3 at 1024-token budget and 65k needle 0/3 at 2048-token budget (finish=length, reasoning never finished; same failure shape as Trinity in E54) -> rejected, do not adopt context extension.
+Ling-3.0-tiny Q4_K_M:
+- base ub512: 103.65, known 10/10, VRAM 5994. ub1024: 103.84, 10/10, 6179. ub256: 103.89, 10/10, 5923. `--spec-type draft-mtp`: start failed (MTP layers not usable in this GGUF/build).
+- YaRN 2x at ctx 262144: 104.06 tok/s, known 10/10, but the 65k needle prefill returned HTTP 500 with `vk::DeviceLostError` (6 occurrences in the log, idle VRAM 6304) -> rejected. Keep 131072, ub512.
+MiniCPM5-15B-A2.5B Q4_K_M:
+- base (ctx 131072 c1664 ub2048): 26.6, known 10/10, VRAM 5083. ctx 262144: 25.8, 10/10, 65k needle 3/3, VRAM 7051. cache 2560: 32.7, 10/10, 6609. cache 3072 + ngram-map-k: 40.29, 10/10, 65k needle 3/3, VRAM 7059. ub1024: 26.11. ctx 262144 + ngram: 26.85.
+- Chosen 262144 c1664 (no ngram): 26.6 tok/s, 65k needle 3/3, known 10/10, VRAM 7220 -> doubles context vs 131072 at ~same speed. The faster 131072 c3072 ngram config (40.3 tok/s) stays documented as the speed alternative.
+- Generation values vary ~10-20% between runs (GPU clocks/desktop load); only same-run deltas are compared.

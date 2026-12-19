@@ -150,7 +150,7 @@ var modelCatalog = []modelPreset{
 			{Remote: minicpm5ModelName, Name: minicpm5ModelName,
 				SHA256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523", Size: 9115883936},
 		},
-		Main: minicpm5ModelName, Ctx: 131072, MoeCache: 1664,
+		Main: minicpm5ModelName, Ctx: 262144, MoeCache: 1664,
 	},
 }
 

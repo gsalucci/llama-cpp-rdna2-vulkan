@@ -2,11 +2,12 @@
 
 Update after every step. Keep under 150 lines. Read MISSION.md, this file, last 40 lines of EVIDENCE.md first, every session.
 
-## Current status (2026-12-19, E53/E54/E56)
-- Six presets in manager catalog: Flint (default, ctx 262144 q4_0 KV cache 3072 ub2048, 31.1 tok/s); ISTA/Swift (262144 q4_0 cache 1664 ub768, 35.5/33.9 tok/s, 64k needle 3/3); Tiel (`qwen35moe`, 229376 q4_0 cache 2048 ub1024 draft-mtp fit off, 25.1 tok/s, 64k 3/3); Ring (`generic`, 32768 q8_0 cache 4096 ub2048, 77.8 tok/s, known 8/10); Ling-3.0-tiny (`bailing3`, 131072 q4_0 full-offload ub512, 121.8 tok/s, known 10/10); MiniCPM5-15B-A2.5B (`minicpm5`, 131072 q4_0 cache 1664 ub2048, 22.2 tok/s, known 10/10). All greedy sampling (E52).
+## Current status (2026-12-19, E53/E54/E56/E57)
+- Six presets in manager catalog: Flint (default, ctx 262144 q4_0 KV cache 3072 ub2048, 31.1 tok/s); ISTA/Swift (262144 q4_0 cache 1664 ub768, 35.5/33.9 tok/s, 64k needle 3/3); Tiel (`qwen35moe`, 229376 q4_0 cache 2048 ub1024 draft-mtp fit off, 25.1 tok/s, 64k 3/3); Ring (`generic`, 32768 q8_0 cache 4096 ub2048, 77.8 tok/s, known 8/10, 32k needle 3/3); Ling-3.0-tiny (`bailing3`, 131072 q4_0 full-offload ub512, 121.8 tok/s, known 10/10); MiniCPM5-15B-A2.5B (`minicpm5`, 262144 q4_0 cache 1664 ub2048, 26.6 tok/s, known 10/10, 65k needle 3/3). All greedy sampling (E52).
+- Optimization sweep (E57): Ring YaRN 128k rejected (needle 0/3), Ring q4_0/ub1024 marginal, draft-mtp unsupported for Ring and Ling-3.0-tiny, Ling-3.0-tiny YaRN 262k crashed (DeviceLostError), MiniCPM5 context raised 131072 -> 262144.
 - Ling-mini-2.0 removed 2026-12-19 (E56), replaced by Ring-mini-2.0, Ling-3.0-tiny and MiniCPM5-15B-A2.5B (owner decision). Trinity-Mini removed earlier (E55).
 - Real terminal-bench runs (core 0.1.1, 4-task subset, 1 attempt): MiniCPM5 3/4, Ling-3.0-tiny 2/4, Ring Q4 1/4, Ring Q2 0/4 (degenerate 28k-token loop, Q2 rejected).
-- Next: commit/push, reinstall Nix manager, restart default Flint, update OpenCode provider block.
+- Next: commit/push E57, reinstall Nix manager, restart default Flint.
 
 ## Current milestone: 8 (report) — COMPLETE 2026-12-10 (rdna2/REPORT.md final: fork changes per commit, memory plan, verification table incl. what needs the card, projection, target runbook, known risks; flake gate result filled in, E35). Milestones 0-8 all landed. Next: none in the mission plan — the RX 6600 has not arrived; when it does, run `nix run .#doctor` and the gates on the real card and measure real speed against the projection (5.3 tok/s PROJECTED, E32/E33).
 

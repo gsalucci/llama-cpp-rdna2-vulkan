@@ -60,8 +60,8 @@ func TestBuildServerArgsLing3TinyAndMinicpm5(t *testing.T) {
 	if ling3 != wantLing3 {
 		t.Fatalf("ling-3.0-tiny args mismatch:\n got: %s\nwant: %s", ling3, wantLing3)
 	}
-	minicpm := strings.Join(buildServerArgs(&startOptions{Arch: archMinicpm5, Model: "/m/minicpm5.gguf", Alias: "minicpm5-15b-a2.5b", Host: "127.0.0.1", Port: 8080, Context: 131072, MoeCacheMiB: 1664}), " ")
-	wantMinicpm := "-m /m/minicpm5.gguf -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 131072 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias minicpm5-15b-a2.5b --host 127.0.0.1 --port 8080"
+	minicpm := strings.Join(buildServerArgs(&startOptions{Arch: archMinicpm5, Model: "/m/minicpm5.gguf", Alias: "minicpm5-15b-a2.5b", Host: "127.0.0.1", Port: 8080, Context: 262144, MoeCacheMiB: 1664}), " ")
+	wantMinicpm := "-m /m/minicpm5.gguf -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 262144 --parallel 1 -lv 4 -b 4096 -ub 2048 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias minicpm5-15b-a2.5b --host 127.0.0.1 --port 8080"
 	if minicpm != wantMinicpm {
 		t.Fatalf("minicpm5 args mismatch:\n got: %s\nwant: %s", minicpm, wantMinicpm)
 	}

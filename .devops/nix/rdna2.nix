@@ -376,7 +376,7 @@
           ${managerBin}/bin/llama-manager opencode-config >"$out/config.log" 2>&1 || { cat "$out/config.log" >&2; exit 1; }
           grep -q "llama-manager 0.1.0" "$out/version.log" || { echo "manager-check: version mismatch" >&2; exit 1; }
           grep -q "http://127.0.0.1:8080/v1" "$out/config.log" || { echo "manager-check: baseURL mismatch" >&2; exit 1; }
-          grep -q "qwen4-35b-a3b" "$out/config.log" || { echo "manager-check: model id missing" >&2; exit 1; }
+          grep -q "ling-3.0-tiny" "$out/config.log" || { echo "manager-check: model id missing" >&2; exit 1; }
           runHook postCheck
           echo "manager smoke check: PASS" >"$out/result"
         '';

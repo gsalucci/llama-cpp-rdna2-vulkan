@@ -46,7 +46,7 @@ llama-manager start -- --api-key SEKRET  # extra args after -- go to llama-serve
 ```
 
 Defaults are built for the existing OpenCode setup: port `8080`, context
-`65536`, model id from the preset (`flint-40b` for the default preset).
+`65536`, model id from the preset (`ling-3.0-tiny` for the default preset).
 
 ### OpenCode
 
@@ -66,9 +66,14 @@ files. Each preset downloads into `<models-dir>/<preset-id>/`:
 
 | preset | arch | contents | size |
 |---|---|---|---|
-| `unsloth-flint-iq2xxs` (default) | flint | Flint-v1.1 UD-IQ2_XXS (single file) | 11.1 GiB |
+| `ling-3.0-tiny-q4km` (default) | bailing3 | Ling-3.0-tiny Q4_K_M (single file) | 4.5 GiB |
+| `unsloth-flint-iq2xxs` | flint | Flint-v1.1 UD-IQ2_XXS (single file) | 11.1 GiB |
 | `ista-qwen4-iq2s` | qwen4 | ISTA IQ2_S shard1 + n-gram Q8 (`--ple`) + mmproj | 33.6 GiB |
 | `ukisai-qwen4-iq2xxs` | qwen4 | Swift IQ2_XXS split shards + mmproj | 22.6 GiB |
+| `tiel-coder-q3xl` | qwen35moe | Tiel-Coder Q3_K_XL MTP (single file) | 16.1 GiB |
+| `minicpm5-15b-a2.5b-q4km` | minicpm5 | MiniCPM5 Q4_K_M (single file) | 8.5 GiB |
+| `zaya1.5-8b-diffusion-q4km` | zaya | ZAYA1.5-8B-Diffusion Q4_K_M (single file) | 5.2 GiB |
+| `lfm2.5-24b-a2b-qad-q4` | lfm2moe | LFM2.5-24B-A2B QAD-Q4_0 (single file) | 12.6 GiB |
 
 Models dir resolution: `--models-dir`, `$LLAMA_MANAGER_MODELS_DIR`,
 `/cache/models` when `/cache` exists (Medion boxes persist it), else

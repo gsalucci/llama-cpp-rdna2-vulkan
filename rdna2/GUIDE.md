@@ -11,16 +11,17 @@ remain in `rdna2/EVIDENCE.md` (E30/E32/E37–E44).
 
 | | before (shipping flags) | now (manager defaults) |
 |---|---|---|
-| Generation | 5.0 tok/s | **25.1–121.8 tok/s** by preset (default Flint ~31) |
+| Generation | 5.0 tok/s | **25.1–121.8 tok/s** by preset (default Ling-3.0-tiny ~122) |
 | Prefill | ~6–190 tok/s depending on case | **81–1892 tok/s** at 3–4k; ~280–300 tok/s at 64k |
 | Context | 131072 (f16) | up to **262144** (Flint, ISTA, Swift, MiniCPM5); 229376 Tiel; 131072 Ling-3.0-tiny, ZAYA, LFM |
 | Server | — | `llama-manager start` → `http://127.0.0.1:8080/v1` |
 
-> **Update 2026-12-19 (E53/E54/E56):** the manager serves six tuned presets:
-> `unsloth-flint-iq2xxs` (default, 262144 context, ~31 tok/s),
+> **Update 2026-12-19 (E53/E54/E56):** the manager serves eight tuned presets:
+> `ling-3.0-tiny-q4km` (default, 131072 context, ~122 tok/s),
+> `unsloth-flint-iq2xxs` (262144 context, ~31 tok/s),
 > `ista-qwen4-iq2s` and `ukisai-qwen4-iq2xxs` (262144, ~34–35 tok/s),
 > `tiel-coder-q3xl` (229376, ~25 tok/s),
-> `ling-3.0-tiny-q4km` (131072, ~122 tok/s) and `minicpm5-15b-a2.5b-q4km`
+> `minicpm5-15b-a2.5b-q4km`
 > (262144, ~27 tok/s), `zaya1.5-8b-diffusion-q4km` (131072, ~74 tok/s),
 > `lfm2.5-24b-a2b-qad-q4` (131072, ~26 tok/s). Inkling 2 Mini (17.5 tok/s, looped compute-bound
 > without MTP), Trinity-Mini (weak long-context retrieval and heavy
@@ -295,9 +296,9 @@ llama-manager start -- --api-key SEKRET  # extra args after -- go to llama-serve
 replaces only `providers.<key>`, writes atomically after a
 `<path>.bak` copy of the previous file, and is idempotent. Missing
 config file → created with the provider block. Invalid JSON → error,
-file untouched. Presets: `unsloth-flint-iq2xxs` (default),
-`ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`, `tiel-coder-q3xl`,
-`ling-3.0-tiny-q4km`, `minicpm5-15b-a2.5b-q4km`,
+file untouched. Presets: `ling-3.0-tiny-q4km` (default),
+`unsloth-flint-iq2xxs`, `ista-qwen4-iq2s`, `ukisai-qwen4-iq2xxs`,
+`tiel-coder-q3xl`, `minicpm5-15b-a2.5b-q4km`,
 `zaya1.5-8b-diffusion-q4km`, `lfm2.5-24b-a2b-qad-q4`.
 
 Operational notes:
@@ -316,8 +317,8 @@ Operational notes:
 
 ## 7. State at 2026-12-19
 
-- Eight tuned presets in the manager catalog: Flint (default), Qwen4 ISTA,
-  Qwen4 Swift, Tiel-Coder, Ling-3.0-tiny, MiniCPM5-15B-A2.5B,
+- Eight tuned presets in the manager catalog: Ling-3.0-tiny (default), Flint,
+  Qwen4 ISTA, Qwen4 Swift, Tiel-Coder, MiniCPM5-15B-A2.5B,
   ZAYA1.5-8B-Diffusion, LFM2.5-24B-A2B; per-preset flags and measurements
   in section 5 and E53/E54/E56/E57/E60. Inkling 2 Mini (E43), Trinity-Mini
   (E55), Ling-mini-2.0 (E56, replaced) and Ring-mini-2.0 (E58, dominated)

@@ -78,7 +78,7 @@ echo "=== builds + smoke ==="
 grep -q "llama-manager 0.1.0" "$OUT/version.txt" || fail "smoke: version output mismatch"
 "$OUT/llama-manager" opencode-config >"$OUT/opencode-config.txt" || fail "smoke: opencode-config failed"
 grep -q "http://127.0.0.1:8080/v1" "$OUT/opencode-config.txt" || fail "smoke: opencode-config baseURL mismatch"
-grep -q "flint-40b" "$OUT/opencode-config.txt" || fail "smoke: opencode-config model id missing (default preset alias)"
+grep -q "ling-3.0-tiny" "$OUT/opencode-config.txt" || fail "smoke: opencode-config model id missing (default preset alias)"
 ok "binary built, smoke checks passed"
 
 echo "=== govulncheck (warning only, feralos pattern) ==="

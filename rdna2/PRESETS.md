@@ -9,11 +9,11 @@ evidence: `rdna2/EVIDENCE.md` (E41-E57); flags: `rdna2/GUIDE.md` section 5.
 
 | Preset ID | Model | Released | Quant | File size | Params B (total/active) | Context | KV | MoE cache | Gen tok/s | Prefill tok/s | Idle VRAM | Known answers | TB 2.1 (3) | Linux core (4) | Polyglot (6) | SWE-V (1) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `unsloth-flint-iq2xxs` (default) | Flint-v1.1 40B-A2.5B | 2026-12-02 | IQ2_XXS | 11.9 GB | 39.8 / 2.5 | 262144 | q4_0 | 3072 MiB | 31.1 | 592 (4k) | ~7.5 GB | 9/10 | 1/3 | 1/4 | 0/6 | 0/1 |
+| `unsloth-flint-iq2xxs` | Flint-v1.1 40B-A2.5B | 2026-12-02 | IQ2_XXS | 11.9 GB | 39.8 / 2.5 | 262144 | q4_0 | 3072 MiB | 31.1 | 592 (4k) | ~7.5 GB | 9/10 | 1/3 | 1/4 | 0/6 | 0/1 |
 | `ista-qwen4-iq2s` | Qwen4-35B-A3B | 2026-12-03 | IQ2_S | 13.4 GB | 35 / 3 | 262144 | q4_0 | 1664 MiB | 35.5 | 385 (3.1k) | 7520 MiB | 9/10 | 2/3 | 3/4 | 0/6 | 0/1 |
 | `ukisai-qwen4-iq2xxs` | Swift-Qwen4-35B-A3B | 2026-12-07 | IQ2_XXS | 11.9 GB | 35 / 3 | 262144 | q4_0 | 1664 MiB | 33.9 | 387 (3.1k) | 7515 MiB | 9/10 | **3/3** | 2/4 | 0/6 | 0/1 |
 | `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | 2026-08-24 | Q3_K_XL | 16.1 GB | 35 / 3 | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | 0/3 ⚠ | 0/4 ⚠ | 0/6 | 0/1 |
-| `ling-3.0-tiny-q4km` | Ling-3.0-tiny | 2026-08-10 | Q4_K_M | 4.82 GB | 7.9 / 1.3 | 131072 | q4_0 | full offload | **104–122** | 578 (89 tok) | 6655 MiB | **10/10** | 1/3 | **4/4** | 0/6 | 0/1 |
+| `ling-3.0-tiny-q4km` (default) | Ling-3.0-tiny | 2026-08-10 | Q4_K_M | 4.82 GB | 7.9 / 1.3 | 131072 | q4_0 | full offload | **104–122** | 578 (89 tok) | 6655 MiB | **10/10** | 1/3 | **4/4** | 0/6 | 0/1 |
 | `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | 2026-11-18 | Q4_K_M | 9.12 GB | 15 / 2.5 | 262144 | q4_0 | 1664 MiB | 26.6 | 138 (86 tok) | 7220 MiB | **10/10** | 2/3 | 2/4 | 0/6 | 0/1 |
 | `zaya1.5-8b-diffusion-q4km` | ZAYA1.5-8B-Diffusion | 2026-12-09 | Q4_K_M | 5.61 GB | 8.8 / 1.3 | 131072 | q4_0 | full offload | 74.0 | 369 (96 tok) | 7893 MiB | 9/10 | 1/3 | 3/4 | 0/6 | 0/1 |
 | `lfm2.5-24b-a2b-qad-q4` | LFM2.5-24B-A2B | 2026-10-12 | QAD-Q4_0 | 13.58 GB | 24 / 2.45 | 131072 | q4_0 | 4096 MiB | 26.4 | 81 (87 tok) | 6652 MiB | 10/10 | 1/3 | 2/4 | 0/6 | 0/1 |

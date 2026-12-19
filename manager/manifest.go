@@ -65,7 +65,7 @@ type modelPreset struct {
 	MoeCache int    // default MoE expert cache MiB
 }
 
-const defaultPresetID = "unsloth-flint-iq2xxs"
+const defaultPresetID = "ling-3.0-tiny-q4km"
 
 var modelCatalog = []modelPreset{
 	{

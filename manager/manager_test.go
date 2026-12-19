@@ -65,6 +65,16 @@ func TestBuildServerArgsLing3TinyAndMinicpm5(t *testing.T) {
 	if minicpm != wantMinicpm {
 		t.Fatalf("minicpm5 args mismatch:\n got: %s\nwant: %s", minicpm, wantMinicpm)
 	}
+	zaya := strings.Join(buildServerArgs(&startOptions{Arch: archZaya, Model: "/m/zaya.gguf", Alias: "zaya1.5-8b-diffusion", Host: "127.0.0.1", Port: 8080, Context: 131072}), " ")
+	wantZaya := "-m /m/zaya.gguf -ngl 99 -lm none -c 131072 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias zaya1.5-8b-diffusion --host 127.0.0.1 --port 8080"
+	if zaya != wantZaya {
+		t.Fatalf("zaya args mismatch:\n got: %s\nwant: %s", zaya, wantZaya)
+	}
+	lfm := strings.Join(buildServerArgs(&startOptions{Arch: archLfm2moe, Model: "/m/lfm.gguf", Alias: "lfm2.5-24b-a2b", Host: "127.0.0.1", Port: 8080, Context: 131072, MoeCacheMiB: 1664}), " ")
+	wantLfm := "-m /m/lfm.gguf -ngl 99 -cmoe -lm none --moe-cache-mib 1664 -c 131072 --parallel 1 -lv 4 -b 4096 -ub 1024 -fa 1 -ctk q4_0 -ctv q4_0 --spec-type none --temp 0 --top-k 0 --top-p 1.0 --min-p 0.0 --alias lfm2.5-24b-a2b --host 127.0.0.1 --port 8080"
+	if lfm != wantLfm {
+		t.Fatalf("lfm2.5 args mismatch:\n got: %s\nwant: %s", lfm, wantLfm)
+	}
 }
 
 func TestBuildServerArgsNoOptionalFiles(t *testing.T) {

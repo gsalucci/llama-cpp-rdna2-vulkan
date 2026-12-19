@@ -199,6 +199,21 @@ func buildServerArgs(opts *startOptions) []string {
 			"--parallel", "1", "-lv", "4",
 			"-b", "4096", "-ub", "2048", "-fa", "1",
 			"-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
+	case archZaya:
+		// ZAYA1.5-8B-Diffusion: 8.8B total / 1.3B active, Q4_K_M 5.61 GB
+		// fits fully in 8 GB VRAM. 131072 trained context, q4_0 KV.
+		args = append(args, "-ngl", "99", "-lm", "none",
+			"-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4", "-b", "4096", "-ub", "1024",
+			"-fa", "1", "-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
+	case archLfm2moe:
+		// LFM2.5-24B-A2B: QAD-Q4_0 13.58 GB does not fit 8 GB VRAM;
+		// experts host-resident with the VRAM MoE cache, 131072 context.
+		args = append(args, "-ngl", "99", "-cmoe", "-lm", "none",
+			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
+			"--parallel", "1", "-lv", "4",
+			"-b", "4096", "-ub", "1024", "-fa", "1",
+			"-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
 	default: // generic fallback (no preset uses it): no MTP assumption
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),

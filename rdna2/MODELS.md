@@ -136,6 +136,26 @@ Next step evaluated: expert pruning targeted at coding/agentic use
 - Its official Q2_K (6.07 GB) collapses on reasoning: 28,334-token
   runaway generation, terminal-bench 0/4. Do not use Q2.
 
+### ZAYA1.5-8B-Diffusion (Zyphra)
+
+- **8.8B total / 1.3B active** MoE (16 experts, top-1), hybrid attention,
+  **131072 context**, Apache-2.0. Self-speculative diffusion draft heads
+  (0.67B) are not used by llama.cpp's autoregressive path.
+- Measured RX 6600 (E60): Q4_K_M 5.61 GB preset `zaya1.5-8b-diffusion-q4km`,
+  ctx 131072, q4_0 KV, full offload, `-ub 1024`: **74.0 tok/s**, prefill
+  369, VRAM 7.9 GB (tight), known-answers 9/10, 32k needle 3/3,
+  terminal-bench 2.1 subset 1/3. Adopted.
+
+### LFM2.5-24B-A2B (Liquid AI)
+
+- **24B total / 2.45B active** MoE, **131072 context**, LFM Open License.
+  QAD-Q4_0 is the quantization-aware distillation checkpoint, trained to
+  recover the accuracy lost to Q4_0.
+- Measured RX 6600 (E60): QAD-Q4_0 13.58 GB preset `lfm2.5-24b-a2b-qad-q4`,
+  ctx 131072, q4_0 KV, cache 4096, `-ub 1024`: **26.4 tok/s** (cache 1664:
+  18.4), prefill 81, VRAM 6.65 GB, known-answers 10/10, 32k needle 3/3
+  (1024-token budget), terminal-bench 2.1 subset 1/3. Adopted.
+
 ### Ling-3.0-tiny (InclusionAI)
 
 - Ling 3.0 generation: **7.9B total / 1.3B active** MoE, 128 experts

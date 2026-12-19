@@ -30,12 +30,16 @@ const (
 	archQwen35moe = "qwen35moe"
 	archBailing3  = "bailing3"
 	archMinicpm5  = "minicpm5"
+	archZaya      = "zaya"
+	archLfm2moe   = "lfm2moe"
 
 	ukisaiMmprojName   = "mmproj-BF16.gguf"
 	flintModelName     = "flint-v1.1-UD-IQ2_XXS.gguf"
 	tielModelName      = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
 	ling3TinyModelName = "Ling-3.0-tiny-Q4_K_M.gguf"
 	minicpm5ModelName  = "MiniCPM5-15B-A2.5B-Q4_K_M.gguf"
+	zayaModelName      = "Zaya1.5-8B-Diffusion-Q4_K_M.gguf"
+	lfm24ModelName     = "LFM2.5-24B-A2B-QAD-Q4_0.gguf"
 	archGeneric        = "generic"
 )
 
@@ -137,6 +141,32 @@ var modelCatalog = []modelPreset{
 				SHA256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523", Size: 9115883936},
 		},
 		Main: minicpm5ModelName, Ctx: 262144, MoeCache: 1664,
+	},
+	{
+		// ZAYA1.5-8B-Diffusion: 8.8B total / 1.3B active (16 experts, top-1)
+		// with self-speculative diffusion draft heads. Q4_K_M 5.61 GB fits
+		// fully in 8 GB VRAM; the zaya1 arch is supported by this build.
+		ID: "zaya1.5-8b-diffusion-q4km", Display: "ZAYA1.5-8B-Diffusion Q4_K_M (Vulkan)", Arch: archZaya,
+		Alias:   "zaya1.5-8b-diffusion",
+		BaseURL: "https://huggingface.co/Zyphra/ZAYA1.5-8B-Diffusion-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: zayaModelName, Name: zayaModelName,
+				SHA256: "bc3200b06c84314d1cf08e03df7cd632cadee3c78572664b96a755ec3c87e0e1", Size: 5614457952},
+		},
+		Main: zayaModelName, Ctx: 131072,
+	},
+	{
+		// LFM2.5-24B-A2B: 24B total / 2.45B active MoE, 131072 context.
+		// QAD-Q4_0 is Liquid's quantization-aware-distilled Q4_0 checkpoint
+		// (trained to recover Q4_0 accuracy loss), 13.58 GB -> MoE cache path.
+		ID: "lfm2.5-24b-a2b-qad-q4", Display: "LFM2.5-24B-A2B QAD-Q4_0 (Vulkan)", Arch: archLfm2moe,
+		Alias:   "lfm2.5-24b-a2b",
+		BaseURL: "https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF/resolve/main",
+		Files: []modelFile{
+			{Remote: lfm24ModelName, Name: lfm24ModelName,
+				SHA256: "d1c03f73ecaf61017d70419eec9e5dc0b05d50ae26c23d522829b934fbabf8a5", Size: 13578190880},
+		},
+		Main: lfm24ModelName, Ctx: 131072, MoeCache: 4096,
 	},
 }
 

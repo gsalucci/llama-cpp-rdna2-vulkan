@@ -511,3 +511,13 @@ Results (pass/total):
 - Ling-3.0-tiny: TB 1/3, Linux 4/4, Polyglot 0/6, SWE-V 0/1
 - MiniCPM5: TB 2/3, Linux 2/4, Polyglot 0/6, SWE-V 0/1
 Polyglot 0/6 on every preset: aider edit format, 2 trials without reward file; measures aider compatibility, not raw coding. SWE-V single task failed on all presets: no separation. TB and Linux single attempts with 3-4 tasks: one task is noise, indicative only, not leaderboard numbers. The first Linux rerun was invalid (missing `OPENAI_API_KEY`) and was rerun. Full tables: `rdna2/PRESETS.md`, `tests/tests-execution/RESULTS.md`.
+
+## E60 — 2026-12-19 — two new presets: ZAYA1.5-8B-Diffusion and LFM2.5-24B-A2B
+Owner asked to integrate both, pick good quants, optimize and get a quick overview. Both official Q4-class files, SHA-256 verified by `llama-manager download`; both arches are supported by this build (`zaya1`, `lfm2moe`).
+ZAYA1.5-8B-Diffusion (Zyphra): official Q4_K_M 5.61 GB. 8.8B total / 1.3B active MoE (16 experts, top-1), hybrid attention, 131072 context, Apache-2.0; the self-speculative diffusion draft heads are not used by the autoregressive llama.cpp path.
+- Measured (full offload, q4_0 KV, ctx 131072, `-ub 1024`): 74.03 tok/s, prefill 369 (96-token prompt), known 9/10 (missed the vowel count), 32k needle 3/3, idle VRAM 7893 MiB (tight but stable). 64k needle at a 256-token budget: 0/3 with empty content (`finish=length`, reasoning not finished): inconclusive, no crash.
+- Terminal-Bench 2.1 subset (overfull-hbox, fix-git, git-multibranch, terminus-2): 1/3 (git-multibranch pass; the other two agent timeouts).
+LFM2.5-24B-A2B (Liquid AI): official QAD-Q4_0 13.58 GB, the quantization-aware distillation checkpoint trained to recover Q4_0 accuracy. 24B total / 2.45B active MoE, 131072 context.
+- Cache sweep at ctx 131072, q4_0 KV, `-ub 1024`: cache 1664 18.43 tok/s; 2560 21.2; 3072 22.96; 4096 26.46 -> chosen 4096. Final: prefill 81.6, known 10/10, 32k needle 3/3 at a 1024-token budget (0/3 at 256: empty content, reasoning), idle VRAM 6652 MiB.
+- Terminal-Bench 2.1 subset: 1/3 (git-multibranch pass).
+Both presets are in the manager catalog (ZAYA `zaya` branch: full offload, q4_0, ub1024; LFM `lfm2moe` branch: -cmoe, cache 4096, q4_0, ub1024).

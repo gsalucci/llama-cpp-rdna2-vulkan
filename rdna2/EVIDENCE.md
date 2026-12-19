@@ -497,3 +497,6 @@ MiniCPM5-15B-A2.5B Q4_K_M:
 - base (ctx 131072 c1664 ub2048): 26.6, known 10/10, VRAM 5083. ctx 262144: 25.8, 10/10, 65k needle 3/3, VRAM 7051. cache 2560: 32.7, 10/10, 6609. cache 3072 + ngram-map-k: 40.29, 10/10, 65k needle 3/3, VRAM 7059. ub1024: 26.11. ctx 262144 + ngram: 26.85.
 - Chosen 262144 c1664 (no ngram): 26.6 tok/s, 65k needle 3/3, known 10/10, VRAM 7220 -> doubles context vs 131072 at ~same speed. The faster 131072 c3072 ngram config (40.3 tok/s) stays documented as the speed alternative.
 - Generation values vary ~10-20% between runs (GPU clocks/desktop load); only same-run deltas are compared.
+
+## E58 — 2026-12-19 — Ring-mini-2.0 removed (owner decision)
+Ring-mini-2.0 was dominated in every measurement by Ling-3.0-tiny: context 32768 vs 131072, generation ~78 vs ~122 tok/s, known-answers 8/10 vs 10/10, terminal-bench subset 1/4 vs 2/4. Ring has no advantage left in the catalog, so its preset was removed from `manager/manifest.go` and its model dir deleted (~9.9 GB). Its measurements (E56/E57) remain as history; do not retry. The generic `archGeneric` server branch stays as a fallback for custom models (no preset uses it now).

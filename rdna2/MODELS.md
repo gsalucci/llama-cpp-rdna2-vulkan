@@ -130,7 +130,9 @@ Next step evaluated: expert pruning targeted at coding/agentic use
   RLHF), same base and context. Measured RX 6600 (E56): Q4_K_M preset
   `ring-mini-2.0-q4km`, ctx 32768, q8_0 KV, cache 4096, `-b 4096 -ub 2048`:
   **77.8 tok/s**, prefill 157 (90-token prompt), VRAM 7.0 GB,
-  known-answers 8/10, terminal-bench subset 1/4. Adopted.
+  known-answers 8/10, terminal-bench subset 1/4. Adopted, then **removed
+  2026-12-19** (E58): dominated by Ling-3.0-tiny (context 32k vs 131k,
+  speed 78 vs 122 tok/s, known 8/10 vs 10/10, terminal-bench 1/4 vs 2/4).
 - Its official Q2_K (6.07 GB) collapses on reasoning: 28,334-token
   runaway generation, terminal-bench 0/4. Do not use Q2.
 

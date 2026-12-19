@@ -34,7 +34,6 @@ const (
 	ukisaiMmprojName   = "mmproj-BF16.gguf"
 	flintModelName     = "flint-v1.1-UD-IQ2_XXS.gguf"
 	tielModelName      = "Tiel-Coder-35B-A3B-MTP-UD-Q3_K_XL.gguf"
-	ringModelName      = "Ring-mini-2.0-Q4_K_M.gguf"
 	ling3TinyModelName = "Ling-3.0-tiny-Q4_K_M.gguf"
 	minicpm5ModelName  = "MiniCPM5-15B-A2.5B-Q4_K_M.gguf"
 	archGeneric        = "generic"
@@ -112,19 +111,6 @@ var modelCatalog = []modelPreset{
 				SHA256: "46b8fbeba6e888c9a101e49cc717baa9bb8dfa0d203ec7b3185288159543ec14", Size: 17234935648},
 		},
 		Main: tielModelName, Ctx: 229376, MoeCache: 2048,
-	},
-	{
-		// Ling's reasoning-tuned sibling: same bailingmoe2 base, Long-CoT
-		// SFT + RLVR + RLHF. Same 32768 trained context as the Ling-mini
-		// generation it replaces, so the same generic flags apply.
-		ID: "ring-mini-2.0-q4km", Display: "Ring-mini-2.0 Q4_K_M (Vulkan)", Arch: archGeneric,
-		Alias:   "ring-mini-2.0",
-		BaseURL: "https://huggingface.co/inclusionAI/Ring-mini-2.0-GGUF/resolve/main",
-		Files: []modelFile{
-			{Remote: ringModelName, Name: ringModelName,
-				SHA256: "d93f772a50452fb1cd8e5289b912a1123dbabab59a11bf3a090af2cb612f2144", Size: 9911571392},
-		},
-		Main: ringModelName, Ctx: 32768, MoeCache: 4096,
 	},
 	{
 		// Ling 3.0 generation: 7.9B total / 1.3B active MoE with KDA+MLA

@@ -199,7 +199,7 @@ func buildServerArgs(opts *startOptions) []string {
 			"--parallel", "1", "-lv", "4",
 			"-b", "4096", "-ub", "2048", "-fa", "1",
 			"-ctk", "q4_0", "-ctv", "q4_0", "--spec-type", "none")
-	default: // generic presets (Ling, Ring): no MTP assumption
+	default: // generic fallback (no preset uses it): no MTP assumption
 		args = append(args, "--no-mmproj-offload", "-ngl", "99", "-cmoe", "-lm", "none",
 			"--moe-cache-mib", strconv.Itoa(opts.MoeCacheMiB), "-c", strconv.Itoa(opts.Context),
 			"--parallel", "1", "-lv", "4", "-b", "4096", "-ub", "2048",

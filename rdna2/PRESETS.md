@@ -13,7 +13,6 @@ evidence: `rdna2/EVIDENCE.md` (E41-E57); flags: `rdna2/GUIDE.md` section 5.
 | `ista-qwen4-iq2s` | Qwen4-35B-A3B | IQ2_S | 13.4 GB | 262144 | q4_0 | 1664 MiB | 35.5 | 385 (3.1k) | 7520 MiB | 9/10 | n/d |
 | `ukisai-qwen4-iq2xxs` | Swift-Qwen4-35B-A3B | IQ2_XXS | 11.9 GB | 262144 | q4_0 | 1664 MiB | 33.9 | 387 (3.1k) | 7515 MiB | 9/10 | n/d |
 | `tiel-coder-q3xl` | Tiel-Coder-35B-A3B | Q3_K_XL | 16.1 GB | 229376 | q4_0 | 2048 MiB | 25.1 | 469 (4.2k) | 7446 MiB | 9/10 | n/d |
-| `ring-mini-2.0-q4km` | Ring-mini-2.0 | Q4_K_M | 9.91 GB | 32768 | q8_0 | 4096 MiB | 73–78 | 157 (90 tok) | 7043 MiB | 8/10 | 1/4 |
 | `ling-3.0-tiny-q4km` | Ling-3.0-tiny | Q4_K_M | 4.82 GB | 131072 | q4_0 | full offload | **104–122** | 578 (89 tok) | 6655 MiB | **10/10** | 2/4 |
 | `minicpm5-15b-a2.5b-q4km` | MiniCPM5-15B-A2.5B | Q4_K_M | 9.12 GB | 262144 | q4_0 | 1664 MiB | 26.6 | 138 (86 tok) | 7220 MiB | **10/10** | **3/4** |
 
@@ -23,10 +22,10 @@ Notes:
   per-tensor, owner decision: Q2-class maximum compression), Q3_K_XL for
   Tiel-Coder (MTP GGUF), Q4_K_M for Ring, Ling-3.0-tiny and MiniCPM5.
 - **Context**: native/trained maximum per model is larger for some presets
-  (MiniCPM5 524288, Ling-3.0-tiny 131072 native with 262144 via YaRN,
-  Ring 32768 native with 128K via YaRN); the preset value is what is served.
-- **KV**: q4_0 halves KV VRAM/traffic vs q8_0. Ring keeps q8_0 (32k context is
-  cheap). Flint/Qwen4/Tiel and the two new presets use q4_0.
+  (MiniCPM5 524288, Ling-3.0-tiny 131072 native with 262144 via YaRN);
+  the preset value is what is served.
+- **KV**: q4_0 halves KV VRAM/traffic vs q8_0. Flint/Qwen4/Tiel and the
+  small presets use q4_0.
 - **MoE cache**: VRAM cache of hot experts (`--moe-cache-mib`); experts stay
   pinned in RAM (`-lm none`). Ling-3.0-tiny is 4.82 GB and fits fully in VRAM,
   so no cache is used. MiniCPM5 at 262144 context uses 1664 MiB.
@@ -55,6 +54,7 @@ speculation. Adopted changes: MiniCPM5 context 131072 -> 262144 (65k needle
   Vulkan device (`vk::DeviceLostError`). Stays 131072/ub512.
 - MiniCPM5 faster alternative at 131072: cache 3072 + ngram = 40.3 tok/s
   (vs 26.6 at 262144). Speed option, not the default.
+- Ring was removed after this sweep (E58): Ling-3.0-tiny dominates it.
 
 Generation values vary ~10-20% between runs (GPU clocks, desktop load);
 only same-run deltas are compared. The main presets table shows ranges
@@ -75,6 +75,7 @@ where a preset was re-measured in this sweep.
 
 | Preset | Model | Quant | Removed | Reason |
 |---|---|---|---|---|
+| `ring-mini-2.0-q4km` | Ring-mini-2.0 | Q4_K_M | 2026-12-19 (E58) | Dominated by Ling-3.0-tiny (context, speed, known-answers, TB subset) |
 | `ling-mini-q4km` | Ling-mini-2.0 | Q4_K_M | 2026-12-19 (E56) | Replaced by Ring-mini-2.0, Ling-3.0-tiny, MiniCPM5-15B-A2.5B (owner decision) |
 | `trinity-mini-q4km` | Trinity-Mini | Q4_K_M | 2026-12-19 (E55) | Heavy reasoner, weak long-context retrieval (0/3 at 32k), 21.6 tok/s |
 | inkling-2-mini | Inkling 2 Mini | GSQ-RCO IQ3_XXS | 2026-12-16 (E43) | ~17.5 tok/s plateau, looped compute-bound without MTP |

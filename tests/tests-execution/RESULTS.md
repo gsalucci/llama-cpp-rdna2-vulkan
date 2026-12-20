@@ -66,6 +66,20 @@ this measures "works with aider" more than raw coding ability.
 All six presets failed the same task (`matplotlib__matplotlib-14623`).
 Single task, no patch accepted: not enough data to separate models.
 
+## Linux matrix (partial, stopped)
+
+Run started 2026-12-20 05:20 and stopped at 14:45 on owner request (GPU rest). TB 2.1 Linux sample = 14 tasks, one attempt. `linux_core` did not run (the runner exported the wrong PYTHONPATH; fixed for the next run).
+
+| Preset | TB Linux 2.1 (14) | Passed tasks |
+|---|---|---|
+| `unsloth-flint-iq2xxs` | 2/14 (14%) | sanitize-git-repo, vulnerable-secret |
+| `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | configure-git-webserver, fix-code-vulnerability, git-multibranch, sanitize-git-repo, vulnerable-secret |
+| `ling-3.0-tiny-q4km` | stopped mid-run (0/6 at stop) | - |
+| `zaya1.5-8b-diffusion-q4km` | not run | - |
+| `lfm2.5-24b-a2b-qad-q4` | not run | - |
+
+Most failures are agent timeouts, not wrong answers: the tasks are long for these models. Single attempt, small sample: indicative only.
+
 ## Caveats
 
 - Tiel's TB 2.1 run lost the server connection on all three tasks

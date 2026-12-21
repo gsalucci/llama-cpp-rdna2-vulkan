@@ -129,6 +129,24 @@ Hugging Face (repo creation date). Update it when you revisit the presets:
 
 Last verified: 2026-12-19.
 
+## Linux matrix (partial)
+
+Two runs on 2026-12-20/21, stopped on owner request to rest the GPU. One
+attempt per task. TB 2.1 Linux sample = 14 tasks; v1 core = 8 tasks.
+
+| Preset | TB 2.1 Linux (14) | v1 core (8) |
+|---|---|---|
+| `unsloth-flint-iq2xxs` | 2/14 (14%) | 1/8 (13%) |
+| `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | **4/8 (50%)** |
+| `ling-3.0-tiny-q4km` | 0/14 | 1/8 |
+| `zaya1.5-8b-diffusion-q4km` | 1/14 | 1/8 |
+| `lfm2.5-24b-a2b-qad-q4` | 1/3 (stopped) | 1/8 |
+
+Most failures are agent timeouts or parse errors, not wrong answers: the
+tasks are long for 25-122 tok/s models. Several suite runs hit the 1.5 h
+wall-clock cap. Single attempt and small samples: differences of one or two
+tasks are noise. Details: `tests/tests-execution/RESULTS.md` (E61).
+
 ## Hardware envelope
 
 RX 6600: 8573 MiB VRAM total, ~224 GB/s. Keep server idle VRAM under

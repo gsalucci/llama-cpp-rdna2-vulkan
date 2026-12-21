@@ -522,3 +522,8 @@ LFM2.5-24B-A2B (Liquid AI): official QAD-Q4_0 13.58 GB, the quantization-aware d
 - Terminal-Bench 2.1 subset: 1/3 (git-multibranch pass).
 Full harness matrix for both (E59 harness, one attempt): ZAYA TB 2.1 1/3, Linux core 3/4 (only openssl timed out), Polyglot 0/6 (2 trials missing the reward file), SWE-bench Verified 0/1; LFM TB 2.1 1/3, Linux core 2/4 (fibonacci fail, openssl timeout), Polyglot 0/6, SWE-bench Verified 0/1.
 Both presets are in the manager catalog (ZAYA `zaya` branch: full offload, q4_0, ub1024; LFM `lfm2moe` branch: -cmoe, cache 4096, q4_0, ub1024).
+
+## E61 — 2026-12-20/21 — Linux matrix on five presets (stopped twice for GPU rest)
+Owner asked for a fuller Linux evaluation on five presets (Flint, Swift, Ling-3.0-tiny, ZAYA, LFM): TB 2.1 Linux sample (14 tasks: 9 sysadmin, 8 security, 5 debugging minus overlaps) plus the v1 core Linux set (8 tasks). Runs were stopped on owner request at 2026-12-20 14:45 and 2026-12-21 (GPU rest); the final numbers are partial.
+Results (passed/total, one attempt): TB 2.1 Linux: Flint 2/14, Swift 5/14, Ling-3.0-tiny 0/14, ZAYA 1/14, LFM 1/3 (stopped). v1 core Linux: Flint 1/8, Swift 4/8, Ling-3.0-tiny 1/8, ZAYA 1/8, LFM 1/8.
+Most failures are `AgentTimeoutError` or parse errors, not wrong answers: the tasks exceed what 25-122 tok/s models finish in the per-task budget. Several suites hit the 1.5 h wall-clock cap. Single attempt, small samples: indicative only. Swift leads on both Linux sets; Ling-3.0-tiny is the fastest preset but the weakest here. Full table: `rdna2/PRESETS.md`, `tests/tests-execution/RESULTS.md`.

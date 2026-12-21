@@ -68,17 +68,21 @@ Single task, no patch accepted: not enough data to separate models.
 
 ## Linux matrix (partial, stopped)
 
-Run started 2026-12-20 05:20 and stopped at 14:45 on owner request (GPU rest). TB 2.1 Linux sample = 14 tasks, one attempt. `linux_core` did not run (the runner exported the wrong PYTHONPATH; fixed for the next run).
+Two runs (2026-12-20 and 2026-12-21), stopped on owner request each time to rest the GPU. One attempt per task.
 
-| Preset | TB Linux 2.1 (14) | Passed tasks |
+| Preset | TB 2.1 Linux (14) | v1 core (8) |
 |---|---|---|
-| `unsloth-flint-iq2xxs` | 2/14 (14%) | sanitize-git-repo, vulnerable-secret |
-| `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | configure-git-webserver, fix-code-vulnerability, git-multibranch, sanitize-git-repo, vulnerable-secret |
-| `ling-3.0-tiny-q4km` | stopped mid-run (0/6 at stop) | - |
-| `zaya1.5-8b-diffusion-q4km` | not run | - |
-| `lfm2.5-24b-a2b-qad-q4` | not run | - |
+| `unsloth-flint-iq2xxs` | 2/14 (14%) | 1/8 (13%) |
+| `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | **4/8 (50%)** |
+| `ling-3.0-tiny-q4km` | 0/14 (0%) | 1/8 (13%) |
+| `zaya1.5-8b-diffusion-q4km` | 1/14 (7%) | 1/8 (13%) |
+| `lfm2.5-24b-a2b-qad-q4` | 1/3 (stopped) | 1/8 (13%) |
 
-Most failures are agent timeouts, not wrong answers: the tasks are long for these models. Single attempt, small sample: indicative only.
+Details:
+- TB Linux passed: Flint `sanitize-git-repo`, `vulnerable-secret`; Swift also `configure-git-webserver`, `fix-code-vulnerability`, `git-multibranch`; ZAYA `configure-git-webserver`; LFM `configure-git-webserver`; Ling none.
+- Core passed: Flint `fix-permissions`; Swift `conda-env-conflict-resolution`, `oom`, `tmux-advanced-workflow`, `fix-permissions`; Ling `conda-env-conflict-resolution`; ZAYA and LFM `fix-permissions`.
+- Most failures are agent timeouts or parse errors, not wrong answers: these tasks are long for 25-122 tok/s local models. Several suite runs hit the 1.5 h wall-clock cap and stopped early.
+- Single attempt, small sample: differences of one or two tasks are noise.
 
 ## Caveats
 

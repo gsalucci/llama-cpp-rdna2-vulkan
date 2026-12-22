@@ -68,7 +68,7 @@ Single task, no patch accepted: not enough data to separate models.
 
 ## Linux matrix (partial, stopped)
 
-Two runs (2026-12-20 and 2026-12-21), stopped on owner request each time to rest the GPU. One attempt per task.
+Runs on 2026-12-20/21/22; the first two were stopped on owner request to rest the GPU, the last completed LFM's TB Linux. One attempt per task.
 
 | Preset | TB 2.1 Linux (14) | v1 core (8) |
 |---|---|---|
@@ -76,7 +76,7 @@ Two runs (2026-12-20 and 2026-12-21), stopped on owner request each time to rest
 | `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | **4/8 (50%)** |
 | `ling-3.0-tiny-q4km` | 0/14 (0%) | 1/8 (13%) |
 | `zaya1.5-8b-diffusion-q4km` | 1/14 (7%) | 1/8 (13%) |
-| `lfm2.5-24b-a2b-qad-q4` | 1/3 (stopped) | 1/8 (13%) |
+| `lfm2.5-24b-a2b-qad-q4` | 1/14 (7%) | 1/8 (13%) |
 
 Details:
 - TB Linux passed: Flint `sanitize-git-repo`, `vulnerable-secret`; Swift also `configure-git-webserver`, `fix-code-vulnerability`, `git-multibranch`; ZAYA `configure-git-webserver`; LFM `configure-git-webserver`; Ling none.

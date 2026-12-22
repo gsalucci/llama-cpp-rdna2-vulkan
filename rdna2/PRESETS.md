@@ -131,8 +131,9 @@ Last verified: 2026-12-19.
 
 ## Linux matrix (partial)
 
-Two runs on 2026-12-20/21, stopped on owner request to rest the GPU. One
-attempt per task. TB 2.1 Linux sample = 14 tasks; v1 core = 8 tasks.
+Runs on 2026-12-20/21/22: the first two were stopped on owner request
+to rest the GPU, the last completed LFM's TB Linux. One attempt per task.
+TB 2.1 Linux sample = 14 tasks; v1 core = 8 tasks.
 
 | Preset | TB 2.1 Linux (14) | v1 core (8) |
 |---|---|---|
@@ -140,7 +141,7 @@ attempt per task. TB 2.1 Linux sample = 14 tasks; v1 core = 8 tasks.
 | `ukisai-qwen4-iq2xxs` | **5/14 (36%)** | **4/8 (50%)** |
 | `ling-3.0-tiny-q4km` | 0/14 | 1/8 |
 | `zaya1.5-8b-diffusion-q4km` | 1/14 | 1/8 |
-| `lfm2.5-24b-a2b-qad-q4` | 1/3 (stopped) | 1/8 |
+| `lfm2.5-24b-a2b-qad-q4` | 1/14 | 1/8 |
 
 Most failures are agent timeouts or parse errors, not wrong answers: the
 tasks are long for 25-122 tok/s models. Several suite runs hit the 1.5 h

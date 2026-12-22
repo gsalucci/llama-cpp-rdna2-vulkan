@@ -525,5 +525,5 @@ Both presets are in the manager catalog (ZAYA `zaya` branch: full offload, q4_0,
 
 ## E61 — 2026-12-20/21 — Linux matrix on five presets (stopped twice for GPU rest)
 Owner asked for a fuller Linux evaluation on five presets (Flint, Swift, Ling-3.0-tiny, ZAYA, LFM): TB 2.1 Linux sample (14 tasks: 9 sysadmin, 8 security, 5 debugging minus overlaps) plus the v1 core Linux set (8 tasks). Runs were stopped on owner request at 2026-12-20 14:45 and 2026-12-21 (GPU rest); the final numbers are partial.
-Results (passed/total, one attempt): TB 2.1 Linux: Flint 2/14, Swift 5/14, Ling-3.0-tiny 0/14, ZAYA 1/14, LFM 1/3 (stopped). v1 core Linux: Flint 1/8, Swift 4/8, Ling-3.0-tiny 1/8, ZAYA 1/8, LFM 1/8.
+Results (passed/total, one attempt): TB 2.1 Linux: Flint 2/14, Swift 5/14, Ling-3.0-tiny 0/14, ZAYA 1/14, LFM 1/14. v1 core Linux: Flint 1/8, Swift 4/8, Ling-3.0-tiny 1/8, ZAYA 1/8, LFM 1/8.
 Most failures are `AgentTimeoutError` or parse errors, not wrong answers: the tasks exceed what 25-122 tok/s models finish in the per-task budget. Several suites hit the 1.5 h wall-clock cap. Single attempt, small samples: indicative only. Swift leads on both Linux sets; Ling-3.0-tiny is the fastest preset but the weakest here. Full table: `rdna2/PRESETS.md`, `tests/tests-execution/RESULTS.md`.
